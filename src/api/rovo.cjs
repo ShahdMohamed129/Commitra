@@ -23,6 +23,8 @@ async function explainGrant(service, issueKey) {
         }),
       } : null,
       followUps: grant.followUps,
+      sourceRef: grant.sourceRef || null,
+      evidenceLinks: grant.evidenceLinks || {},
       note: 'Evidence coverage only; not a legal compliance determination. If stale or no latest run, request a new verification.',
     };
   });

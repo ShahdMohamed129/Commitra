@@ -105,3 +105,17 @@ node --test tests/verification.test.cjs tests/grant-service.test.cjs tests/adapt
 
 The pure checker produces evidence counts on arbitrary validated input. The service and adapters are covered by automated tests using mocked Jira and Forge storage. Raw CSV is not stored; reviewed agreement text, rules, compact findings, limited example rows and follow-up links are persisted. Do not claim live Jira integration has been verified until a real installation test succeeds. AI draftRules is currently NOT_AVAILABLE.
 
+
+## Confluence integration (phase 1)
+
+Jira remains required; Confluence is optional and must be connected on the same site. The app needs only read:page:confluence; all reads use the current user's permission. Existing manual grants still work without Confluence.
+
+- getConfluencePage({ issueKey, pageId }) returns { pageId, title, url, version, text } for a published page. Enter the numeric page ID from the URL. ADF is converted to plain text; embedded files and macros are not expanded.
+- saveRules accepts optional sourcePageId and sourcePageVersion alongside sourceText and reviewed rules. Pass all three directly from getConfluencePage; the backend re-fetches the page and rejects stale or altered source text. For an already-linked grant, keep the same page ID and pass the freshly imported version when saving.
+- getGrant returns sourceRef (null for manual grants; otherwise pageId, title, url, version, reviewedVersion, needsReview) and evidenceLinks (map from rule IDs to visible page references with versions and needsReview).
+- linkEvidence({ issueKey, revision, ruleId, pageId, confirmed: true }) records a reference, not proof of delivery. Returns { ruleId, page, reused }. Reconfirm the same link to accept the current version. Maximum ten references per grant.
+- SOURCE_CHANGED means the source must be re-imported and manually reviewed. A changed agreement marks prior verification stale and blocks checks or follow-up writes until rules are saved again. Detecting changes happens on access, not in the background.
+- CONFLUENCE_ACCESS / CONFLUENCE_UNAVAILABLE / CONFLUENCE_ERROR distinguish access, connectivity and API errors. The source page is authorized every time grant data is accessed. Restricted evidence links are omitted. For linked grants, Jira corrective tasks contain a generic action rather than confidential agreement details or quantitative findings; read them in Commitra.
+- Rovo can extract from an explicitly requested Confluence page using its numeric ID and Jira issue key and can cite accessible source and evidence references. The read-only agent does not save or confirm rules.
+- No document attachments, OCR, or automatic semantic validation of Confluence evidence pages in this phase.
+

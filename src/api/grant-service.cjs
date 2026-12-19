@@ -85,7 +85,7 @@ function markerFor(issueId, ruleId) {
 
 // The adapters are injected so the same code can run in tests without Jira,
 // Atlassian credentials, or Forge storage. All production Jira calls use asUser.
-function createGrantService({ jira, store, now = () => new Date(), id = randomUUID }) {
+function createGrantService({ jira, store, confluence, now = () => new Date(), id = randomUUID }) {
   async function authorize(issueKey) {
     const issue = await jira.getIssue(validatedIssueKey(issueKey));
     if (!issue || !issue.id) fail('ISSUE_NOT_FOUND', 'The issue was not found or is not accessible.');
@@ -117,9 +117,67 @@ function createGrantService({ jira, store, now = () => new Date(), id = randomUU
     }
   }
 
+  async function readPage(pageId, body = false) {
+    if (!confluence) fail('CONFLUENCE_UNAVAILABLE', 'Connect Commitra to Confluence first.');
+    return confluence.getPage(pageId, { body });
+  }
+
+  // Jira access alone must not unlock a restricted Confluence agreement.
+  async function checkedSource(grant) {
+    if (!grant.sourceRef) return null;
+    const page = await readPage(grant.sourceRef.pageId);
+    return { ...page, reviewedVersion: grant.sourceRef.version,
+      needsReview: page.version !== grant.sourceRef.version };
+  }
+
+  async function getConfluencePage(payload) {
+    await authorize(payload.issueKey);
+    return readPage(payload.pageId, true);
+  }
+
+  async function evidenceReferences(grant) {
+    const items = Object.entries(grant.evidenceLinks || {});
+    const result = await Promise.all(items.map(async ([ruleId, links]) => {
+      const visible = await Promise.all(links.map(async ref => {
+        try {
+          const page = await readPage(ref.pageId);
+          return { ...page, reviewedVersion: ref.version, needsReview: page.version !== ref.version };
+        } catch (error) {
+          // Never expose metadata for pages the caller cannot read.
+          if (error instanceof CommitraError) return null;
+          throw error;
+        }
+      }));
+      return [ruleId, visible.filter(Boolean)];
+    }));
+    return Object.fromEntries(result.filter(([, links]) => links.length));
+  }
+
+  async function linkEvidence(payload) {
+    const issue = await authorize(payload.issueKey);
+    if (payload.confirmed !== true) fail('INVALID_INPUT', 'Confirm the evidence page link.');
+    return locked(issue, async () => {
+      const grant = await load(issue);
+      const source = await checkedSource(grant);
+      if (source?.needsReview) fail('SOURCE_CHANGED', 'Review the changed Confluence agreement before linking evidence.');
+      if (payload.revision !== grant.revision || !grant.revision) fail('STALE_REVISION', 'Reload the saved rules.');
+      if (!grant.rules.some(rule => rule.id === payload.ruleId)) fail('INVALID_INPUT', 'Select an existing obligation.');
+      const page = await readPage(payload.pageId);
+      const links = grant.evidenceLinks || {};
+      const previous = Object.hasOwn(links, payload.ruleId) ? links[payload.ruleId] : [];
+      const existing = previous.some(ref => ref.pageId === page.pageId);
+      if (!existing && Object.values(links).flat().length >= 10) fail('INVALID_INPUT', 'Link at most 10 evidence pages per grant.');
+      const next = { ...links, [payload.ruleId]: [...previous.filter(ref => ref.pageId !== page.pageId), { pageId: page.pageId, version: page.version }] };
+      await save(issue, { ...grant, evidenceLinks: next });
+      return { ruleId: payload.ruleId, page, reused: existing };
+    });
+  }
+
   async function getGrant(payload) {
     const issue = await authorize(payload.issueKey);
     const grant = await load(issue);
+    const sourceRef = await checkedSource(grant);
+    const evidenceLinks = await evidenceReferences(grant);
     const followUps = {};
     // The source issue and a follow-up can have different security levels.
     // Do not leak a stored issue key to a caller who cannot view that follow-up.
@@ -135,15 +193,26 @@ function createGrantService({ jira, store, now = () => new Date(), id = randomUU
     }
     return {
       issue: publicIssue(issue), sourceText: grant.sourceText, rules: grant.rules,
-      revision: grant.revision, latestRun: grant.latestRun, stale: grant.stale, followUps,
+      revision: grant.revision, latestRun: grant.latestRun, stale: grant.stale || Boolean(sourceRef?.needsReview), followUps, sourceRef, evidenceLinks,
     };
   }
 
   async function saveRules(payload) {
     const issue = await authorize(payload.issueKey);
-    const rules = validateRules(payload.sourceText, payload.rules);
     return locked(issue, async () => {
       const grant = await load(issue);
+      await checkedSource(grant);
+      let sourceText = payload.sourceText;
+      let sourceRef = grant.sourceRef || null;
+      if (sourceRef || payload.sourcePageId !== undefined) {
+        if (sourceRef && payload.sourcePageId !== sourceRef.pageId) fail('INVALID_INPUT', 'Keep the linked source page when editing this grant.');
+        const page = await readPage(payload.sourcePageId, true);
+        if (payload.sourcePageVersion !== page.version || typeof sourceText !== 'string' || normalize(sourceText) !== normalize(page.text))
+          fail('SOURCE_CHANGED', 'Reload the latest Confluence agreement and review its obligations before saving.');
+        sourceText = page.text;
+        sourceRef = { pageId: page.pageId, version: page.version };
+      }
+      const rules = validateRules(sourceText, payload.rules);
       // Optional revision prevents an old editor from overwriting newer changes.
       if (payload.revision !== undefined && payload.revision !== grant.revision) {
         fail('STALE_REVISION', 'The agreement changed. Reload it before saving.');
@@ -155,9 +224,11 @@ function createGrantService({ jira, store, now = () => new Date(), id = randomUU
           fail('INVALID_INPUT', 'Use a new rule ID when changing the kind or clause of a tracked obligation.');
         }
       }
-      const next = { ...grant, sourceText: payload.sourceText, rules, revision: id(), stale: Boolean(grant.latestRun) };
+      const evidenceLinks = Object.fromEntries(Object.entries(grant.evidenceLinks || {}).filter(([ruleId]) =>
+        rules.some(rule => rule.id === ruleId && grant.rules.some(old => old.id === rule.id && old.clause === rule.clause && old.kind === rule.kind))));
+      const next = { ...grant, sourceText, sourceRef, rules, evidenceLinks, revision: id(), stale: Boolean(grant.latestRun) };
       await save(issue, next);
-      return { revision: next.revision, rules, stale: next.stale };
+      return { revision: next.revision, rules, stale: next.stale, sourceRef };
     });
   }
 
@@ -168,6 +239,8 @@ function createGrantService({ jira, store, now = () => new Date(), id = randomUU
     }
     return locked(issue, async () => {
       const grant = await load(issue);
+      const sourceRef = await checkedSource(grant);
+      if (sourceRef?.needsReview) fail('SOURCE_CHANGED', 'The Confluence agreement changed. Import and confirm the new version.');
       if (!grant.revision || payload.revision !== grant.revision) {
         fail('STALE_REVISION', 'Confirm or reload the latest saved rules before checking evidence.');
       }
@@ -188,6 +261,8 @@ function createGrantService({ jira, store, now = () => new Date(), id = randomUU
     }
     return locked(issue, async () => {
       const grant = await load(issue);
+      const sourceRef = await checkedSource(grant);
+      if (sourceRef?.needsReview) fail('SOURCE_CHANGED', 'The Confluence agreement changed. Review and rerun before taking action.');
       const run = grant.latestRun;
       if (!run || grant.stale || run.revision !== grant.revision || run.runId !== payload.runId) {
         fail('STALE_RUN', 'Reload the latest evidence check before creating a follow-up.');
@@ -223,7 +298,11 @@ function createGrantService({ jira, store, now = () => new Date(), id = randomUU
       await persistFollowUp({ marker, pending: true });
       let created;
       try {
-        created = await jira.createFollowUp(issue, issueType, finding, marker);
+        // A Jira project can be more widely visible than a restricted source page.
+        const safeFinding = grant.sourceRef
+          ? { clause: 'review in Commitra', message: 'Review the authorized grant evidence in Commitra.' }
+          : finding;
+        created = await jira.createFollowUp(issue, issueType, safeFinding, marker);
       } catch (error) {
         if (error instanceof CommitraError && error.definitiveRejection) {
           await persistFollowUp({ marker, pending: false });
@@ -236,7 +315,7 @@ function createGrantService({ jira, store, now = () => new Date(), id = randomUU
     });
   }
 
-  return { getGrant, saveRules, runCheck, createFollowUp };
+  return { getGrant, saveRules, runCheck, createFollowUp, getConfluencePage, linkEvidence };
 }
 
 async function envelope(operation) {

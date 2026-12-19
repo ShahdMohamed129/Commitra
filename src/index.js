@@ -5,6 +5,7 @@ import grantService from './api/grant-service.cjs';
 import jiraAdapter from './api/jira.cjs';
 import storageAdapter from './api/storage.cjs';
 import rovoActions from './api/rovo.cjs';
+import confluenceAdapter from './api/confluence.cjs';
 
 const resolver = new Resolver();
 const { createGrantService, envelope } = grantService;
@@ -14,13 +15,14 @@ function serviceFor(request) {
     return createGrantService({
         jira: jiraAdapter.createJiraAdapter({ api, route, siteUrl: request.context?.siteUrl }),
         store: storageAdapter.createStorageAdapter(kvs),
+        confluence: confluenceAdapter.createConfluenceAdapter({ api, route, siteUrl: request.context?.siteUrl }),
     });
 }
 
 // Preserve the existing frontend while we test the backend.
 resolver.define('getText', () => 'Hello world!');
 
-for (const name of ['getGrant', 'saveRules', 'runCheck', 'createFollowUp']) {
+for (const name of ['getGrant', 'saveRules', 'runCheck', 'createFollowUp', 'getConfluencePage', 'linkEvidence']) {
     resolver.define(name, request =>
         envelope(() => serviceFor(request)[name](request.payload || {}))
     );
@@ -40,4 +42,8 @@ export async function explainGrantAction(payload) {
 
 export async function validateDraftAction(payload) {
     return rovoActions.validateDraft(payload?.sourceText, payload?.rulesJson);
+}
+
+export async function readConfluenceAction(payload) {
+    return envelope(() => serviceFor({ context: payload?.context }).getConfluencePage({ issueKey: payload?.issueKey, pageId: payload?.pageId }));
 }
