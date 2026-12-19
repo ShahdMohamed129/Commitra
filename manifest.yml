@@ -1,0 +1,19 @@
+modules:
+  jira:globalPage:
+    - key: commitra-hello-world-page
+      resource: main
+      resolver:
+        function: resolver
+      title: Commitra
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: static/hello-world/build
+app:
+  runtime:
+    name: nodejs26.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/d2136e63-688b-48ec-8878-422f37f1785a
