@@ -1,6 +1,6 @@
 # Commitra - frontend/backend contract v1
 
-Person A implements these Forge resolvers. Person B can mock these calls locally until A connects the real handlers. These are the planned resolver interfaces; they are not yet wired to Forge.
+The four core Forge resolvers are implemented. Person B can continue mocking this contract until frontend integration. Live deployment and installation testing are still required.
 
 ## How B calls the backend
 
@@ -18,7 +18,7 @@ if (response.ok) {
 For every resolver, use an envelope:
 - success: `{ ok: true, data: ... }`
 - failure: `{ ok: false, error: { code: "INVALID_CSV", message: "...", line: 3 } }`
-- line is optional. Other codes include INVALID_INPUT, ISSUE_NOT_FOUND, ACCESS_DENIED, STALE_REVISION, STALE_RUN, JIRA_WRITE_FAILED and NOT_AVAILABLE.
+- line is optional. Other codes include INVALID_INPUT, ISSUE_NOT_FOUND, ACCESS_DENIED, STALE_REVISION, STALE_RUN, JIRA_WRITE_FAILED, JIRA_ERROR, BUSY, FOLLOW_UP_PENDING, INTERNAL_ERROR and NOT_AVAILABLE.
 
 ## Shared data
 
@@ -60,7 +60,7 @@ The line numbers above illustrate the shape only; display actual returned lines.
 | Name | Payload | Success data |
 |---|---|---|
 | getGrant | { issueKey } | { issue, sourceText, rules, revision, latestRun, stale, followUps } |
-| saveRules | { issueKey, sourceText, rules } | { revision, rules, stale } |
+| saveRules | { issueKey, sourceText, rules, revision? } | { revision, rules, stale } |
 | runCheck | { issueKey, revision, csvText } | { runId, revision, checkedAt, counts, findings } |
 | createFollowUp | { issueKey, runId, ruleId, confirmed } | { issueKey, url, reused } |
 
@@ -70,7 +70,7 @@ issue = { key, summary, status, assignee: string or null, url }. Follow-ups can 
 - Manual source review works without AI. Save only the rules the user reviewed; unsupported or unconfirmed rules stay in review.
 - Every successful rules change creates a new revision and marks a previous check stale.
 - runCheck uses the entire CSV snapshot and the current confirmed revision. It replaces the earlier result only on success. Invalid CSV must preserve the prior valid result.
-- createFollowUp requires explicit confirmation and a current run, and returns an actual Jira issue. Repeat requests reuse the same open follow-up. Do not auto-close after a recheck.
+- createFollowUp requires explicit confirmation and a current run, and returns an actual Jira issue. Repeat requests reuse the recorded follow-up (one per rule), even if its Jira status changes. An uncertain creation is reconciled by its marker before any further action. Do not auto-close after a recheck.
 - "Supported" means the supplied evidence register meets that check. It is not a certification of actual delivery.
 
 ## Optional later
@@ -100,8 +100,8 @@ The fictional agreement, five synthetic CSVs and test expectations are in `fixtu
 ## Test the current implementation
 
 ```powershell
-node --test tests/verification.test.cjs
+node --test tests/verification.test.cjs tests/grant-service.test.cjs tests/adapters.test.cjs
 ```
 
-The pure checker in `src/checks/verification.cjs` calculates counts and findings on arbitrary validated input. The next task is to connect these functions to Forge resolvers, Jira access and persistent storage. Do not claim that the app has working storage or Jira follow-up creation yet.
+The pure checker produces evidence counts on arbitrary validated input. The service and adapters are covered by automated tests using mocked Jira and Forge storage. Raw CSV is not stored; reviewed agreement text, rules, compact findings, limited example rows and follow-up links are persisted. Do not claim live Jira integration has been verified until a real installation test succeeds. AI draftRules is currently NOT_AVAILABLE.
 
