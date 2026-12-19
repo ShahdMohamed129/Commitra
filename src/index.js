@@ -4,6 +4,7 @@ import { kvs } from '@forge/kvs';
 import grantService from './api/grant-service.cjs';
 import jiraAdapter from './api/jira.cjs';
 import storageAdapter from './api/storage.cjs';
+import rovoActions from './api/rovo.cjs';
 
 const resolver = new Resolver();
 const { createGrantService, envelope } = grantService;
@@ -32,3 +33,11 @@ resolver.define('draftRules', () => ({
 
 export const handler = resolver.getDefinitions();
 
+// Rovo calls these independently of the Custom UI resolver.
+export async function explainGrantAction(payload) {
+    return rovoActions.explainGrant(serviceFor({ context: payload?.context }), payload?.issueKey);
+}
+
+export async function validateDraftAction(payload) {
+    return rovoActions.validateDraft(payload?.sourceText, payload?.rulesJson);
+}
