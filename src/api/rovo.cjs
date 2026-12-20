@@ -26,6 +26,7 @@ async function explainGrant(service, issueKey) {
       sourceRef: grant.sourceRef || null,
       pdfRef: grant.pdfRef ? { fileName:grant.pdfRef.fileName, pageCount:grant.pdfRef.pageCount, sha256:grant.pdfRef.sha256 } : null,
       evidenceLinks: grant.evidenceLinks || {},
+      monitoring: grant.monitoring || null,
       note: 'Evidence coverage only; not a legal compliance determination. If stale or no latest run, request a new verification.',
     };
   });

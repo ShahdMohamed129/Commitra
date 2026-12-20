@@ -1,21 +1,26 @@
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
-import { kvs } from '@forge/kvs';
+import { kvs, WhereConditions } from '@forge/kvs';
 import grantService from './api/grant-service.cjs';
 import jiraAdapter from './api/jira.cjs';
 import storageAdapter from './api/storage.cjs';
 import rovoActions from './api/rovo.cjs';
 import confluenceAdapter from './api/confluence.cjs';
 import pdfModule from './api/pdf.cjs';
+import monitorModule from './api/monitor.cjs';
 
 const resolver = new Resolver();
 const { createGrantService, envelope } = grantService;
 
 // Use the current request's Jira user. Forge KVS scopes storage to this installation.
+function makeStore() { return storageAdapter.createStorageAdapter(kvs, WhereConditions); }
+function makeMonitor(store = makeStore()) { return monitorModule.createMonitor({ store }); }
 function serviceFor(request) {
+    const store = makeStore();
     return createGrantService({
         jira: jiraAdapter.createJiraAdapter({ api, route, siteUrl: request.context?.siteUrl }),
-        store: storageAdapter.createStorageAdapter(kvs),
+        store,
+        monitor: makeMonitor(store),
         confluence: confluenceAdapter.createConfluenceAdapter({ api, route, siteUrl: request.context?.siteUrl }),
         pdfImporter: pdfModule.createPdfImporter(),
     });
@@ -48,4 +53,14 @@ export async function validateDraftAction(payload) {
 
 export async function readConfluenceAction(payload) {
     return envelope(() => serviceFor({ context: payload?.context }).getConfluencePage({ issueKey: payload?.issueKey, pageId: payload?.pageId }));
+}
+
+// Background triggers use installation-scoped storage, not privileged Jira/Confluence reads.
+export async function monitorSchedule() {
+    const result=await makeMonitor().scheduled();
+    console.log('Commitra scheduled monitoring:', JSON.stringify(result));
+    return result;
+}
+export async function monitorProductEvent(event) {
+    await makeMonitor().recordEvent(event);
 }

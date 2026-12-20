@@ -85,7 +85,7 @@ function markerFor(issueId, ruleId) {
 
 // The adapters are injected so the same code can run in tests without Jira,
 // Atlassian credentials, or Forge storage. All production Jira calls use asUser.
-function createGrantService({ jira, store, confluence, pdfImporter, now = () => new Date(), id = randomUUID }) {
+function createGrantService({ jira, store, confluence, pdfImporter, monitor, now = () => new Date(), id = randomUUID }) {
   async function authorize(issueKey) {
     const issue = await jira.getIssue(validatedIssueKey(issueKey));
     if (!issue || !issue.id) fail('ISSUE_NOT_FOUND', 'The issue was not found or is not accessible.');
@@ -101,6 +101,7 @@ function createGrantService({ jira, store, confluence, pdfImporter, now = () => 
       fail('INVALID_INPUT', 'This grant is too large for the demo. Shorten the agreement or evidence examples.');
     }
     await store.set(keyFor(issue), grant);
+    if (monitor) { try { await monitor.watchGrant(grant); } catch { console.warn('Commitra monitor watch registration failed.'); } }
   }
 
   async function locked(issue, operation) {
@@ -205,14 +206,15 @@ function createGrantService({ jira, store, confluence, pdfImporter, now = () => 
       if (entry.issueKey) {
         try {
           const linked = await jira.getIssue(entry.issueKey);
-          followUps[ruleId] = { issueKey: linked.key, url: linked.url };
+          followUps[ruleId] = { issueKey: linked.key, url: linked.url, status: linked.status };
         } catch (error) {
           if (!(error instanceof CommitraError) || !['ISSUE_NOT_FOUND', 'ACCESS_DENIED'].includes(error.code)) throw error;
         }
       }
     }
+    const monitoring = monitor ? await monitor.current(issue.id, grant, {sourceChanged:Boolean(sourceRef?.needsReview),evidenceLinks,followUps}) : null;
     return {
-      issue: publicIssue(issue), sourceText: grant.sourceText, rules: grant.rules,
+      issue: publicIssue(issue), monitoring, sourceText: grant.sourceText, rules: grant.rules,
       revision: grant.revision, latestRun: grant.latestRun, stale: grant.stale || Boolean(sourceRef?.needsReview), followUps, sourceRef, evidenceLinks, pdfRef: grant.pdfRef || null,
     };
   }
