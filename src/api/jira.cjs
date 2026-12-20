@@ -148,7 +148,34 @@ function createJiraAdapter({ api, route, siteUrl }) {
     return item?.key ? { key: item.key, url: browseUrl(item.key, issue.restUrl) } : null;
   }
 
-  return { getIssue, getIssueLinks, getFollowUpType, createFollowUp, findFollowUp };
+  async function listProjects(startAt=0){
+    const result=await read(await request(route`/rest/api/3/project/search?startAt=${startAt}&maxResults=50`),'list Jira projects');
+    return {projects:(result.values||[]).map(p=>({id:String(p.id),key:p.key,name:p.name})),nextStart:result.isLast===true||!result.values?.length||startAt+result.values.length>=result.total?null:startAt+result.values.length};
+  }
+  async function searchProjectIssues(projectId,search){
+    if(!/^\d{1,24}$/.test(projectId))throw failure('INVALID_INPUT','Choose a project.');
+    // Browse recently updated accessible work items; safe local search avoids arbitrary JQL.
+    const jql='project = '+projectId+' AND issuetype in standardIssueTypes() ORDER BY updated DESC';
+    const result=await read(await request(route`/rest/api/3/search/jql`,{method:'POST',body:JSON.stringify({jql,fields:['summary','status'],maxResults:100})}),'find work items');
+    const q=search.toLowerCase();
+    const items=(result.issues||[]).filter(i=>!q||(i.key+' '+i.fields?.summary).toLowerCase().includes(q)).map(i=>({key:i.key,summary:i.fields?.summary||i.key,status:i.fields?.status?.name||'Unknown'}));
+    return {items,partial:Boolean(result.nextPageToken||result.isLast===false)};
+  }
+  async function createGrantIssue(projectId,issueTypeId,title,marker){
+    const body={fields:{project:{id:projectId},issuetype:{id:issueTypeId},summary:title,labels:[marker,'commitra-grant']}};
+    let response;
+    try{response=await request(route`/rest/api/3/issue`,{method:'POST',body:JSON.stringify(body)})}
+    catch{throw failure('GRANT_PENDING','Jira did not confirm creation. Retry to locate the same item.')}
+    if(!response.ok){
+      const rejected=[400,401,403,404,422].includes(response.status);
+      throw failure(rejected?'JIRA_WRITE_FAILED':'GRANT_PENDING',rejected?'Jira rejected creation. Review this project\'s required fields or select an existing work item.':'Jira did not confirm creation. Retry to locate the same item.',rejected);
+    }
+    let result;
+    try{result=await response.json()}catch{}
+    if(!result?.key)throw failure('GRANT_PENDING','Jira did not return a work item key. Retry to locate the existing item.');
+    return {key:result.key};
+  }
+  return { getIssue, getIssueLinks, getFollowUpType, createFollowUp, findFollowUp, listProjects, searchProjectIssues, createGrantIssue };
 }
 
 module.exports = { createJiraAdapter };

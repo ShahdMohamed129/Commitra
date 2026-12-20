@@ -9,6 +9,8 @@ function createStorageAdapter(kvs, whereConditions) {
       return query.getMany();
     },
     set: (key, value) => kvs.set(key, value),
+    setExpiring: (key, value, minutes) => kvs.set(key, value, { ttl: { unit: 'MINUTES', value: minutes } }),
+    remove: key => kvs.delete(key),
     async acquire(key, token) {
       // Atomic create-if-absent. Lease outlasts the normal resolver timeout.
       try {

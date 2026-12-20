@@ -162,3 +162,11 @@ Jira remains required; Confluence is optional and must be connected on the same 
 - Scopes: read:graph:issue:jira and read:graph:page:confluence. Check Atlassian Administration > Connected Apps > Commitra > Permissions if rows are missing. The API is a preview feature.
 - Logs show counts and sanitized validation diagnostics without raw graph objects or query parameters. Tests: node --test tests/graph.test.cjs tests/adapters.test.cjs.
 - Documentation: https://developer.atlassian.com/platform/teamwork-graph/curated-queries/ and https://developer.atlassian.com/cloud/jira/platform/issue-linking-model/
+
+## Guided onboarding and AI draft delivery
+
+- `listGrantProjects({startAt?})` lists visible projects using current-user Jira permissions. `searchGrantIssues({projectId, search?})` searches recent accessible standard work items; results may be partial. Existing work can also be opened directly by issue key.
+- `createGrantAnchor({projectId, title, requestId, confirmed:true})` creates a standard Jira issue. Request IDs are reused for uncertain results, and a deterministic Jira label supports reconciliation. The grant becomes a saved portfolio entry only after its agreement is saved. Existing work is the fallback for project-specific required fields.
+- `startDraft({issueKey, revision, sourceText, sourcePageId?, sourcePageVersion?})` opens a 15-minute, current-user-bound session. Source text is limited to 40 KB. Linked Confluence source text/version and grant revision are verified on each subsequent access.
+- `readDraft({token})` returns `state`, `rules`, and `expiresAt`. Rovo action `commitra-stage-draft` takes the exact session token and validated `rulesJson`; it reauthorizes the source, validates quotes/rules, preserves uniquely matched obligation IDs, and stores only unconfirmed temporary drafts. It does not save approved rules or change any evidence. `saveRules` remains the explicit human-confirmed write path. The manual full-response import is a fallback if native staging is unavailable.
+- New flows use existing Jira/Confluence/storage scopes and do not add external dependencies. Test `tests/draft-onboarding.test.cjs` and `tests/frontend-workflow.test.cjs`; live Jira/Rovo interaction must also be tested after deploying the updated manifest.

@@ -9,6 +9,8 @@ import confluenceAdapter from './api/confluence.cjs';
 import pdfModule from './api/pdf.cjs';
 import monitorModule from './api/monitor.cjs';
 import graphModule from './api/graph.cjs';
+import draftModule from './api/draft-session.cjs';
+import onboardingModule from './api/onboarding.cjs';
 
 const resolver = new Resolver();
 const { createGrantService, envelope } = grantService;
@@ -45,7 +47,26 @@ resolver.define('draftRules', () => ({
     error: { code: 'NOT_AVAILABLE', message: 'AI extraction is not enabled. Review and enter the rules manually.' },
 }));
 
+function draftBroker(request) {
+    return draftModule.createDraftBroker({service:serviceFor(request),store:makeStore()});
+}
+function onboarding(request) {
+    return onboardingModule.createOnboarding({
+        jira:jiraAdapter.createJiraAdapter({api,route,siteUrl:request.context?.siteUrl}),
+        store:makeStore()
+    });
+}
+resolver.define('startDraft', request => envelope(()=>draftBroker(request).start(request.context?.accountId,request.payload||{})));
+resolver.define('readDraft', request => envelope(()=>draftBroker(request).status(request.context?.accountId,request.payload?.token)));
+resolver.define('listGrantProjects', request => envelope(()=>onboarding(request).projects(request.payload||{})));
+resolver.define('searchGrantIssues', request => envelope(()=>onboarding(request).issues(request.payload||{})));
+resolver.define('createGrantAnchor', request => envelope(()=>onboarding(request).create(request.context?.accountId,request.payload||{})));
 export const handler = resolver.getDefinitions();
+
+export async function stageDraftAction(payload, context) {
+    const accountId=payload?.context?.accountId||context?.principal?.accountId||context?.actorAccountId;
+    return envelope(()=>draftBroker({context:payload?.context}).stage(accountId,{token:payload?.token,rulesJson:payload?.rulesJson}));
+}
 
 // Rovo calls these independently of the Custom UI resolver.
 export async function explainGrantAction(payload) {
