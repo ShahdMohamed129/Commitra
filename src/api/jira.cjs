@@ -53,6 +53,23 @@ function createJiraAdapter({ api, route, siteUrl }) {
     };
   }
 
+  // Use Jira's current issue-link labels to enrich graph-discovered work.
+  // The graph decides which nodes to show; Jira supplies the relationship label.
+  async function getIssueLinks(issueId) {
+    const result=await read(await request(route`/rest/api/3/issue/${issueId}?fields=issuelinks`), 'read issue relationships');
+    if(String(result.id)!==String(issueId)||!Array.isArray(result.fields?.issuelinks))
+      throw failure('JIRA_ERROR','Jira did not return current issue link details.');
+    const links=[];
+    for(const link of result.fields.issuelinks){
+      for(const direction of ['inward','outward']){
+        const other=link[direction+'Issue'];
+        if(other?.id&&other.key&&typeof link.type?.[direction]==='string')
+          links.push({issueId:String(other.id),key:other.key,label:link.type[direction].slice(0,120),type:String(link.type.name||'').slice(0,120)});
+      }
+    }
+    return links;
+  }
+
   async function getFollowUpType(issue) {
     const result = await read(await request(route`/rest/api/3/issue/createmeta/${issue.projectId}/issuetypes?maxResults=50`), 'list creatable issue types');
     const items = (result.issueTypes || result.values || []).filter(item => !item.subtask && item.hierarchyLevel !== 1);
@@ -131,8 +148,7 @@ function createJiraAdapter({ api, route, siteUrl }) {
     return item?.key ? { key: item.key, url: browseUrl(item.key, issue.restUrl) } : null;
   }
 
-  return { getIssue, getFollowUpType, createFollowUp, findFollowUp };
+  return { getIssue, getIssueLinks, getFollowUpType, createFollowUp, findFollowUp };
 }
 
 module.exports = { createJiraAdapter };
-

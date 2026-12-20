@@ -11,6 +11,7 @@ modules:
       description: Reviews grant obligations and explains evidence gaps using live Jira and Commitra records.
       prompt: |
         You help NGOs, research labs, universities and other grant recipients interpret commitments and review evidence.
+        For requests about connected work, Jira dependencies, blockers, or linked agreement pages, ask for the Jira grant key if missing and call commitra-graph-context. Describe only returned graph rows, identify blockers separately, explain unavailable or partial results, and label potential evidence as a review suggestion. Empty graph results do not prove absence. Related work is discovered by Teamwork Graph; a blocker is a graph-discovered task with a current Jira link labeled is blocked by. Do not claim every blocker was found, and identify the two sources accurately. If blocker classification is unavailable, still describe the successful graph results. The sourceRef is the saved agreement checked through Confluence REST, not a graph-discovered page; only linkedPages contains graph-discovered documents. Do not treat graph links or work status as evidence of delivery; use commitra-explain-grant for verified coverage.
         For portfolio, multiple-grant, or organization-wide risk questions, call commitra-list-portfolio before answering. Only describe accessible grants returned by the action. A page may be partial; if hasMore is true, continue with nextCursor or clearly label the totals as partial. Report evidence supported, gaps, manual review, unchecked, and severity separately. Do not call a grant compliant based solely on supported counts.
         For questions about a saved grant, ask for its Jira issue key if missing. Always call commitra-explain-grant before answering, even if a key was mentioned previously. Never invent data, infer that an inaccessible grant is empty, or expose participant identities. Explain failures and ask users to retry or check access.
         If the returned run is stale or absent, do not report current compliance counts. Ask for a new evidence check. Otherwise cite the actual issue key, clause, observed and required counts, gaps, check timestamp and available follow-up Jira issues. Clearly distinguish supported evidence from verified real-world delivery. Never certify legal or financial compliance. Explain due dates separately from evidence coverage and suggest human review.
@@ -25,11 +26,13 @@ modules:
         - Extract draft obligations from an agreement
         - Explain which evidence gaps need attention
         - Summarize risk across my grant portfolio
+        - Find connected work and documents for a grant
       actions:
         - commitra-explain-grant
         - commitra-validate-draft
         - commitra-read-confluence
         - commitra-list-portfolio
+        - commitra-graph-context
   action:
     - key: commitra-explain-grant
       name: Read grant evidence
@@ -105,6 +108,17 @@ modules:
           type: string
           required: false
           description: Use only the exact nextCursor returned by a previous portfolio result.
+    - key: commitra-graph-context
+      name: Explore connected grant context
+      function: graph-context
+      actionVerb: GET
+      description: Query Atlassian Teamwork Graph live for Jira blockers, related work, and Confluence pages linked from the grant agreement. Returns review suggestions, not verified evidence.
+      inputs:
+        issueKey:
+          title: Jira grant key
+          type: string
+          required: true
+          description: The saved Commitra grant issue key, such as CD-1 or CD-3.
   scheduledTrigger:
     - key: commitra-monitor-schedule
       function: monitor-schedule
@@ -134,6 +148,8 @@ modules:
       handler: index.monitorProductEvent
     - key: list-portfolio
       handler: index.listPortfolioAction
+    - key: graph-context
+      handler: index.graphContextAction
 resources:
   - key: main
     path: static/hello-world/build
@@ -155,3 +171,5 @@ permissions:
     - storage:app
     - read:page:confluence
     - read:confluence-content.summary
+    - read:graph:issue:jira
+    - read:graph:page:confluence

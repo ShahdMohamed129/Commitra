@@ -1,5 +1,5 @@
 import Resolver from '@forge/resolver';
-import api, { route } from '@forge/api';
+import api, { route, getAppContext } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import grantService from './api/grant-service.cjs';
 import jiraAdapter from './api/jira.cjs';
@@ -8,6 +8,7 @@ import rovoActions from './api/rovo.cjs';
 import confluenceAdapter from './api/confluence.cjs';
 import pdfModule from './api/pdf.cjs';
 import monitorModule from './api/monitor.cjs';
+import graphModule from './api/graph.cjs';
 
 const resolver = new Resolver();
 const { createGrantService, envelope } = grantService;
@@ -17,10 +18,14 @@ function makeStore() { return storageAdapter.createStorageAdapter(kvs, WhereCond
 function makeMonitor(store = makeStore()) { return monitorModule.createMonitor({ store }); }
 function serviceFor(request) {
     const store = makeStore();
+    let installationContexts=[];
+    try { installationContexts=getAppContext()?.installation?.contexts||[]; } catch { /* caller context may suffice */ }
+    const cloudId=graphModule.resolveCloudId(request.context,installationContexts);
     return createGrantService({
         jira: jiraAdapter.createJiraAdapter({ api, route, siteUrl: request.context?.siteUrl }),
         store,
         monitor: makeMonitor(store),
+        graph: graphModule.createGraphAdapter({api,cloudId}),
         confluence: confluenceAdapter.createConfluenceAdapter({ api, route, siteUrl: request.context?.siteUrl }),
         pdfImporter: pdfModule.createPdfImporter(),
     });
@@ -29,7 +34,7 @@ function serviceFor(request) {
 // Preserve the existing frontend while we test the backend.
 resolver.define('getText', () => 'Hello world!');
 
-for (const name of ['getGrant', 'saveRules', 'runCheck', 'createFollowUp', 'getConfluencePage', 'linkEvidence', 'importPdf', 'listPortfolio']) {
+for (const name of ['getGrant', 'saveRules', 'runCheck', 'createFollowUp', 'getConfluencePage', 'linkEvidence', 'importPdf', 'listPortfolio', 'getGraphContext']) {
     resolver.define(name, request =>
         envelope(() => serviceFor(request)[name](request.payload || {}))
     );
@@ -70,4 +75,16 @@ export async function listPortfolioAction(payload) {
     return envelope(() => serviceFor({ context: payload?.context }).listPortfolio({
         search:payload?.search,source:payload?.source,risk:payload?.risk,state:payload?.state,cursor:payload?.cursor,
     }));
+}
+
+// Live connected context, independent from the saved evidence computation.
+export async function graphContextAction(payload) {
+    const result=await envelope(() => serviceFor({context:payload?.context}).getGraphContext({issueKey:payload?.issueKey}));
+    if(result.ok){
+        const count=section=>({status:section.status,count:section.items.length,hasMore:section.hasMore,code:section.code||null});
+        console.log('Commitra Teamwork Graph:',JSON.stringify({blockers:count(result.data.blockers),relatedWork:count(result.data.relatedWork),linkedPages:count(result.data.linkedPages)}));
+    } else {
+        console.log('Commitra Teamwork Graph request failed:',result.error.code);
+    }
+    return result;
 }

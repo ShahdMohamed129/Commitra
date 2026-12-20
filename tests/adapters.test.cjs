@@ -65,3 +65,11 @@ test('storage adapter acquires a conditional expiring lock and only releases its
   await store.release('lock', 'a');
   assert.equal(await store.acquire('lock', 'b'), true);
 });
+
+test('Jira link labels preserve inward and outward semantics from the current issue', async () => {
+ const type={name:'Blocks',inward:'is blocked by',outward:'blocks'};
+ const {adapter,calls}=setup([{status:200,body:{id:'100',fields:{issuelinks:[{type,inwardIssue:{id:'101',key:'DEMO-2'}},{type,outwardIssue:{id:'102',key:'DEMO-3'}}]}}}]);
+ const links=await adapter.getIssueLinks('100');
+ assert.deepEqual(links,[{issueId:'101',key:'DEMO-2',label:'is blocked by',type:'Blocks'},{issueId:'102',key:'DEMO-3',label:'blocks',type:'Blocks'}]);
+ assert.equal(calls[0].path,'/rest/api/3/issue/100?fields=issuelinks');
+});

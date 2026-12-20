@@ -87,7 +87,7 @@ function markerFor(issueId, ruleId) {
 
 // The adapters are injected so the same code can run in tests without Jira,
 // Atlassian credentials, or Forge storage. All production Jira calls use asUser.
-function createGrantService({ jira, store, confluence, pdfImporter, monitor, now = () => new Date(), id = randomUUID }) {
+function createGrantService({ jira, store, confluence, pdfImporter, monitor, graph, now = () => new Date(), id = randomUUID }) {
   async function authorize(issueKey) {
     const issue = await jira.getIssue(validatedIssueKey(issueKey));
     if (!issue || !issue.id) fail('ISSUE_NOT_FOUND', 'The issue was not found or is not accessible.');
@@ -249,6 +249,45 @@ function createGrantService({ jira, store, confluence, pdfImporter, monitor, now
       note:'Counts cover this batch of accessible grants only. Continue through all pages for portfolio totals. Evidence coverage is not a compliance certification.'};
   }
 
+  async function getGraphContext(payload) {
+    const issue=await authorize(payload.issueKey);
+    const grant=await load(issue);
+    if(!grant.revision) fail('INVALID_INPUT','Save the reviewed grant obligations before exploring graph context.');
+    const sourceRef=await checkedSource(grant);
+    if(!graph) fail('GRAPH_UNAVAILABLE','Teamwork Graph is not configured.');
+    const [work,pages]=await Promise.all([
+      graph.work(issue.id),
+      sourceRef ? graph.pages(sourceRef.pageId) : Promise.resolve({status:'not_applicable',items:[],hasMore:false}),
+    ]);
+    // Only the graph's discovered nodes can appear in the relationship list.
+    // Use the live Jira source issue to identify the exact link labels for them.
+    let links=null;
+    if(work.status==='ok'&&work.items.length){
+      try{links=await jira.getIssueLinks(issue.id);}
+      catch(error){console.warn('Commitra Jira link enrichment unavailable:',error?.name||'Error');}
+    }
+    const relatedWork={...work,items:work.items.map(item=>({
+      ...item,
+      trackedRuleIds:Object.entries(grant.followUps||{}).filter(([,ref])=>ref.issueKey===item.key).map(([ruleId])=>ruleId),
+      jiraLinkLabels:links===null?null:[...new Set(links.filter(link=>link.issueId===item.issueId&&link.key===item.key).map(link=>link.label))],
+    }))};
+    const blockers={status:work.status!=='ok'||(work.items.length&&links===null)?'unavailable':'ok',
+      ...(work.status!=='ok'?{code:work.code}:work.items.length&&links===null?{code:'JIRA_LINKS_UNAVAILABLE'}:{}),
+      source:'Teamwork Graph discovery + current Jira issue link labels',
+      items:relatedWork.items.filter(item=>item.jiraLinkLabels?.some(label=>label.trim().toLowerCase()==='is blocked by')),
+      hasMore:work.hasMore, scope:'graph_results_only',
+    };
+    const linkedPages={...pages,items:pages.items.map(item=>({
+      ...item, trackedRuleIds:Object.entries(grant.evidenceLinks||{}).filter(([,refs])=>refs.some(ref=>ref.pageId===item.pageId)).map(([ruleId])=>ruleId),
+      reviewRequired:true,
+    }))};
+    const stale=Boolean(grant.stale||sourceRef?.needsReview||(grant.latestRun&&grant.latestRun.revision!==grant.revision));
+    return {provider:'Atlassian Teamwork Graph',issue:publicIssue(issue),sourceRef,
+      stale,evaluatedAt:now().toISOString(),blockers,relatedWork,linkedPages,
+      note:'Teamwork Graph discovers related work and pages. Jira link labels enrich graph-discovered tasks with their configured relationship; blockers are only the discovered tasks with an explicit is blocked by label. Empty results may reflect indexing or scope restrictions. Graph relationships are context, not verified evidence or proof of delivery. A matching rule ID indicates an existing Commitra reference, not approval.',
+    };
+  }
+
   async function getGrant(payload) {
     const issue = await authorize(payload.issueKey);
     const grant = await load(issue);
@@ -408,7 +447,7 @@ function createGrantService({ jira, store, confluence, pdfImporter, monitor, now
     });
   }
 
-  return { getGrant, saveRules, runCheck, createFollowUp, getConfluencePage, linkEvidence, importPdf, listPortfolio };
+  return { getGrant, saveRules, runCheck, createFollowUp, getConfluencePage, linkEvidence, importPdf, listPortfolio, getGraphContext };
 }
 
 async function envelope(operation) {
