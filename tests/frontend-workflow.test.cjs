@@ -58,7 +58,7 @@ async function existing(key){
  await act(async()=>{ReactDOM.render(React.createElement(App,{client}),mount);await sleep()});
  assert(content().includes('Needs your attention'));assert(content().includes('Risk distribution'));assert(content().includes('Agreement sources'));assert.equal(button('Dashboard').getAttribute('aria-current'),'page');await click('New grant');
  await input(mount.querySelector('.modal input'),'Research Support Grant');await input(mount.querySelector('.modal select'),'1000');await click('Create grant');
- assert(content().includes(issue.summary));assert(content().includes('Add your funding agreement'));
+ assert(content().includes(issue.summary));assert(content().includes('Add your funding agreement'));assert.equal(mount.querySelectorAll('.source-choice:disabled').length,0);assert(!content().includes('Agreement source is locked.'));
  showDetails('Try a fictional example');await click('Use community education example');
  for(let i=0;i<3;i++)await click('Approve commitment');
  await click('Save & continue to evidence');assert(content().includes('Add evidence'));assert.equal(calls.find(([n])=>n==='saveRules')[1].rules.filter(r=>r.confirmed).length,3);
@@ -83,7 +83,7 @@ async function existing(key){
  await act(async()=>{mount.querySelector('.modal input[type=checkbox]').click();await sleep()});await click('Link document');assert(content().includes('Workshop report'));
  version=2;target=550;await click('Refresh');assert(content().includes('Your funding agreement has changed'));
  await click('Check evidence');assert(button('Run evidence check').disabled);assert(!content().includes('Attendance deduplication'));await click('Reporting');const staleReport=buildReport(await service.getGrant({issueKey:'TEST-3'}));assert(staleReport.includes('No current evidence check'));assert(!staleReport.includes('437 unique participants'));assert(staleReport.includes('reviewed version 1'));assert(staleReport.includes('version 2'));assert(content().includes('New check required'));
- await click('Needs attention');assert(content().includes('Funding agreement updated'));await click('Review changes');assert.equal(button('Agreement').getAttribute('aria-current'),'page');await click('Verify evidence');assert(button('Run evidence check').disabled);await click('All grants');
+ await click('Needs attention');assert(content().includes('Funding agreement updated'));await click('Review changes');assert.equal(button('Agreement').getAttribute('aria-current'),'page');assert(content().includes('Agreement source is locked.'));assert.equal(mount.querySelectorAll('.source-choice:disabled').length,2);assert(button('Paste agreementCopy text from a funding agreement').disabled);assert(button('Upload PDFUse a text-based funding document').disabled);await click('Verify evidence');assert(button('Run evidence check').disabled);await click('All grants');
  // PDF workflow and paste-assistant-reply fallback.
  await existing('TEST-4');await click('Upload PDFUse a text-based funding document');
  showDetails('Try a fictional example');await click('Use research grant PDF');assert(content().includes('2 pages'));
@@ -92,6 +92,7 @@ async function existing(key){
  await input([...mount.querySelectorAll('textarea')].find(n=>visible(n)&&n.placeholder==="Paste the assistant's full reply here..."),'Draft from assistant: '+JSON.stringify(draft));
  await click('Read assistant response');assert(button('Approve commitment'));await click('Approve commitment');await click('Save & continue to evidence');
  const pdfGrant=await service.getGrant({issueKey:'TEST-4'});assert.equal(pdfGrant.pdfRef.pageCount,2);assert.deepEqual(pdfGrant.rules[0].sourcePages,[1]);await click('Reporting');assert(content().includes('research-grant.pdf'));assert(content().includes('PDF page 1'));const escaped=buildReport({...pdfGrant,issue:{...pdfGrant.issue,summary:'<script>alert(1)</script>'}});assert(escaped.includes('&lt;script&gt;'));assert(!escaped.includes('<script>'));
+ await click('Agreement');await click('Agreement source');assert(content().includes('Agreement source is locked.'));assert.equal(mount.querySelectorAll('.source-choice:disabled').length,2);assert(!button('Upload PDFUse a text-based funding document').disabled);
  assert.equal(window.localStorage.length,0);
  console.log('PASS: live charts, evidence analytics, report export (current/stale/escaped), relationship map, deadline timeline, sidebar navigation, action center, new Jira grant, guided agreement review, evidence check, inline corrective task, corrected evidence, monitoring, graph, existing grant search, staged Rovo draft, Confluence link and stale source, PDF and assistant fallback.');
  ReactDOM.unmountComponentAtNode(mount);dom.window.close();process.exit(0);
