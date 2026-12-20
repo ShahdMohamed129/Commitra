@@ -33,9 +33,6 @@ function serviceFor(request) {
     });
 }
 
-// Preserve the existing frontend while we test the backend.
-resolver.define('getText', () => 'Hello world!');
-
 for (const name of ['getGrant', 'saveRules', 'runCheck', 'createFollowUp', 'getConfluencePage', 'linkEvidence', 'importPdf', 'listPortfolio', 'getGraphContext']) {
     resolver.define(name, request =>
         envelope(() => serviceFor(request)[name](request.payload || {}))

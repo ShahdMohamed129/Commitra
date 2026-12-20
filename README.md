@@ -198,13 +198,13 @@ The core service separates source ingestion, reviewed rules, verification, corre
 │   │   ├── rovo.cjs              # Agent-side validation and explanations
 │   │   └── storage.cjs           # Forge KVS adapter and locks
 │   └── checks/verification.cjs   # CSV parsing and evidence calculations
-├── static/hello-world/           # Actual deployed React / Forge Custom UI
+├── static/commitra/           # Actual deployed React / Forge Custom UI
 ├── fixtures/                     # Synthetic agreements, evidence and expected results
 ├── tests/                        # Unit, adapter, service and UI workflow tests
 └── docs/                         # API contract, frontend guide and roadmap
 ```
 
-The root-level `app.js`, `index.html`, `services.js`, `styles.css`, `serve.cjs`, and `tests.cjs` preserve the original standalone frontend prototype. The real Forge application is the React UI under `static/hello-world/` and the server-side code under `src/`.
+The root-level `app.js`, `index.html`, `services.js`, `styles.css`, `serve.cjs`, and `tests.cjs` preserve the original standalone frontend prototype. The real Forge application is the React UI under `static/commitra/` and the server-side code under `src/`.
 
 ## Development setup
 
@@ -221,7 +221,7 @@ npm install -g @forge/cli
 forge login
 
 npm ci
-cd static/hello-world
+cd static/commitra
 npm ci --legacy-peer-deps
 npm run build
 cd ../..

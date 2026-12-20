@@ -171,7 +171,7 @@ modules:
       handler: index.graphContextAction
 resources:
   - key: main
-    path: static/hello-world/build
+    path: static/commitra/build
 app:
   compatibility:
     jira:

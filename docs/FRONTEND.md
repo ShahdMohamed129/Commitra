@@ -17,7 +17,7 @@ The Jira global page uses the existing React and Forge bridge dependencies. The 
 ## Development and checks
 
     node --test tests/*.test.cjs
-    cd static/hello-world
+    cd static/commitra
     npm run build
     cd ../..
     forge lint

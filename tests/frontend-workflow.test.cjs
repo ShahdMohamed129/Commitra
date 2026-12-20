@@ -1,4 +1,4 @@
-const nm=process.env.COMMITRA_FRONTEND_MODULES || require('path').resolve(__dirname,'../static/hello-world/node_modules');
+const nm=process.env.COMMITRA_FRONTEND_MODULES || require('path').resolve(__dirname,'../static/commitra/node_modules');
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),Module=require('module');
 process.env.NODE_PATH=[nm,process.env.COMMITRA_BACKEND_MODULES||path.resolve(__dirname,'../node_modules')].join(path.delimiter); Module._initPaths();
 const {JSDOM}=require('jsdom');
@@ -6,7 +6,7 @@ const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'https://commitr
 global.window=dom.window;global.document=dom.window.document;global.navigator=dom.window.navigator;
 window.confirm=()=>true;window.scrollTo=()=>{};global.FileReader=window.FileReader;
 const React=require('react'),ReactDOM=require('react-dom'),{act}=require('react-dom/test-utils');
-const babel=require('@babel/core');const original=Module._extensions['.js'];const root=path.resolve(__dirname,'../static/hello-world/src');
+const babel=require('@babel/core');const original=Module._extensions['.js'];const root=path.resolve(__dirname,'../static/commitra/src');
 Module._extensions['.js']=(mod,file)=>{if(!file.startsWith(root))return original(mod,file);mod._compile(babel.transformSync(fs.readFileSync(file,'utf8'),{filename:file,babelrc:false,configFile:false,presets:[[require.resolve('@babel/preset-react'),{runtime:'classic'}]],plugins:[require.resolve('@babel/plugin-transform-modules-commonjs')]}).code,file)};
 Module._extensions['.css']=()=>{};
 const oldLoad=Module._load;Module._load=function(id,...args){if(id==='@forge/bridge')return {};return oldLoad.call(this,id,...args)};
