@@ -29,7 +29,7 @@ function serviceFor(request) {
 // Preserve the existing frontend while we test the backend.
 resolver.define('getText', () => 'Hello world!');
 
-for (const name of ['getGrant', 'saveRules', 'runCheck', 'createFollowUp', 'getConfluencePage', 'linkEvidence', 'importPdf']) {
+for (const name of ['getGrant', 'saveRules', 'runCheck', 'createFollowUp', 'getConfluencePage', 'linkEvidence', 'importPdf', 'listPortfolio']) {
     resolver.define(name, request =>
         envelope(() => serviceFor(request)[name](request.payload || {}))
     );
@@ -63,4 +63,11 @@ export async function monitorSchedule() {
 }
 export async function monitorProductEvent(event) {
     await makeMonitor().recordEvent(event);
+}
+
+// Read-only Rovo portfolio action uses the same authorization and calculation as the UI.
+export async function listPortfolioAction(payload) {
+    return envelope(() => serviceFor({ context: payload?.context }).listPortfolio({
+        search:payload?.search,source:payload?.source,risk:payload?.risk,state:payload?.state,cursor:payload?.cursor,
+    }));
 }

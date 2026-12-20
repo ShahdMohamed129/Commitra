@@ -2,6 +2,8 @@
 
 const { randomUUID, createHash } = require('node:crypto');
 const { verifyEvidence, EvidenceError } = require('../checks/verification.cjs');
+const portfolio = require('./portfolio.cjs');
+const { evaluateRisk } = require('./monitor.cjs');
 
 class CommitraError extends Error {
   constructor(code, message) {
@@ -194,6 +196,59 @@ function createGrantService({ jira, store, confluence, pdfImporter, monitor, now
     });
   }
 
+  async function listPortfolio(payload = {}) {
+    const filter = (value, allowed) => {
+      if (value === undefined || value === null || value === '' || value === 'all') return 'all';
+      if (typeof value !== 'string' || !allowed.includes(value)) fail('INVALID_INPUT','Invalid portfolio filter.');
+      return value;
+    };
+    if (payload.search != null && (typeof payload.search !== 'string' || payload.search.length > 120))
+      fail('INVALID_INPUT','Search text must be at most 120 characters.');
+    if (payload.cursor != null && (typeof payload.cursor !== 'string' || payload.cursor.length > 8000))
+      fail('INVALID_INPUT','Invalid portfolio cursor.');
+    const filters={search:(payload.search||'').trim().toLowerCase(),source:filter(payload.source,portfolio.sources),
+      state:filter(payload.state,portfolio.states),risk:filter(payload.risk,portfolio.risks)};
+    // Query finds candidate IDs only; never trust their stored values for authorization.
+    // Each ID is checked through Jira as the caller, then the current KVS record
+    // is read and its Confluence source is authorized independently.
+    const page = await store.listGrants(payload.cursor || undefined);
+    const seen=new Set();
+    const candidates=page.results.map(item=>typeof item.key==='string'?item.key.match(/^grant:(\d{1,24})$/)?.[1]:null)
+        .filter(id=>id&&!seen.has(id)&&seen.add(id)).slice(0,20);
+    const evaluatedAt=now();
+    async function authorizedSummary(id){
+      try {
+        const issue=await jira.getIssue(id);
+        if (!issue || String(issue.id)!==id) return null;
+        const grant=await load(issue);
+        if(!grant.revision)return null;
+        const sourceRef=await checkedSource(grant);
+        const evidenceLinks=await evidenceReferences(grant);
+        const sourceChanged=Boolean(sourceRef?.needsReview);
+        // Portfolio risk includes authorized evidence documents but leaves the
+        // individual corrective-task activity to the issue detail page.
+        const monitoring=monitor
+          ? await monitor.current(id,grant,{sourceChanged,evidenceLinks})
+          : evaluateRisk(grant,{now:evaluatedAt,sourceChanged,evidenceLinks});
+        return portfolio.summarizeGrant({issue,grant,sourceRef,monitoring,now:evaluatedAt});
+      }catch(error){
+        if(error instanceof CommitraError&&['ACCESS_DENIED','ISSUE_NOT_FOUND','CONFLUENCE_ACCESS','CONFLUENCE_UNAVAILABLE'].includes(error.code))return null;
+        throw error;
+      }
+    }
+    const visible=[];
+    // Bound concurrent Jira/Confluence requests. Never read asApp.
+    for(let i=0;i<candidates.length;i+=4){
+      const batch=await Promise.all(candidates.slice(i,i+4).map(authorizedSummary));
+      visible.push(...batch.filter(Boolean));
+    }
+    const items=visible.filter(item=>portfolio.matches(item,filters)).sort(portfolio.sortGrants);
+    return {evaluatedAt:evaluatedAt.toISOString(),items,summary:portfolio.summarizePortfolio(items),
+      visibleSummary:portfolio.summarizePortfolio(visible),filters,
+      nextCursor:page.nextCursor||null,hasMore:Boolean(page.nextCursor),
+      note:'Counts cover this batch of accessible grants only. Continue through all pages for portfolio totals. Evidence coverage is not a compliance certification.'};
+  }
+
   async function getGrant(payload) {
     const issue = await authorize(payload.issueKey);
     const grant = await load(issue);
@@ -353,7 +408,7 @@ function createGrantService({ jira, store, confluence, pdfImporter, monitor, now
     });
   }
 
-  return { getGrant, saveRules, runCheck, createFollowUp, getConfluencePage, linkEvidence, importPdf };
+  return { getGrant, saveRules, runCheck, createFollowUp, getConfluencePage, linkEvidence, importPdf, listPortfolio };
 }
 
 async function envelope(operation) {
@@ -372,5 +427,3 @@ async function envelope(operation) {
 }
 
 module.exports = { createGrantService, envelope, CommitraError, validateRules };
-
-

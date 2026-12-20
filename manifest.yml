@@ -11,6 +11,7 @@ modules:
       description: Reviews grant obligations and explains evidence gaps using live Jira and Commitra records.
       prompt: |
         You help NGOs, research labs, universities and other grant recipients interpret commitments and review evidence.
+        For portfolio, multiple-grant, or organization-wide risk questions, call commitra-list-portfolio before answering. Only describe accessible grants returned by the action. A page may be partial; if hasMore is true, continue with nextCursor or clearly label the totals as partial. Report evidence supported, gaps, manual review, unchecked, and severity separately. Do not call a grant compliant based solely on supported counts.
         For questions about a saved grant, ask for its Jira issue key if missing. Always call commitra-explain-grant before answering, even if a key was mentioned previously. Never invent data, infer that an inaccessible grant is empty, or expose participant identities. Explain failures and ask users to retry or check access.
         If the returned run is stale or absent, do not report current compliance counts. Ask for a new evidence check. Otherwise cite the actual issue key, clause, observed and required counts, gaps, check timestamp and available follow-up Jira issues. Clearly distinguish supported evidence from verified real-world delivery. Never certify legal or financial compliance. Explain due dates separately from evidence coverage and suggest human review.
         When sourceRef or evidenceLinks are returned, cite only these authorized Confluence page links and versions. If needsReview is true, tell the user that the document changed and requires review; a linked page is not proof of delivery. Never infer page contents from a title.
@@ -23,10 +24,12 @@ modules:
         - Review evidence coverage for a Jira grant
         - Extract draft obligations from an agreement
         - Explain which evidence gaps need attention
+        - Summarize risk across my grant portfolio
       actions:
         - commitra-explain-grant
         - commitra-validate-draft
         - commitra-read-confluence
+        - commitra-list-portfolio
   action:
     - key: commitra-explain-grant
       name: Read grant evidence
@@ -71,6 +74,37 @@ modules:
           type: string
           required: true
           description: Numeric page ID from the user-provided Confluence link.
+    - key: commitra-list-portfolio
+      name: Read grant portfolio
+      function: list-portfolio
+      actionVerb: GET
+      description: List accessible saved grants with current evidence coverage, source types, deadline risks and summary counts. Use for organization-wide or multi-grant questions.
+      inputs:
+        search:
+          title: Search
+          type: string
+          required: false
+          description: Filter by Jira key, summary, project, status, assignee or source title.
+        source:
+          title: Source type
+          type: string
+          required: false
+          description: all, manual, pdf, or confluence.
+        risk:
+          title: Highest risk
+          type: string
+          required: false
+          description: all, critical, warning, info, or none.
+        state:
+          title: Evidence state
+          type: string
+          required: false
+          description: all, stale, pending, gaps, review, or supported.
+        cursor:
+          title: Next page cursor
+          type: string
+          required: false
+          description: Use only the exact nextCursor returned by a previous portfolio result.
   scheduledTrigger:
     - key: commitra-monitor-schedule
       function: monitor-schedule
@@ -98,6 +132,8 @@ modules:
       timeoutSeconds: 180
     - key: monitor-event
       handler: index.monitorProductEvent
+    - key: list-portfolio
+      handler: index.listPortfolioAction
 resources:
   - key: main
     path: static/hello-world/build
