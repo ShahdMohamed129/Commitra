@@ -119,3 +119,14 @@ Jira remains required; Confluence is optional and must be connected on the same 
 - Rovo can extract from an explicitly requested Confluence page using its numeric ID and Jira issue key and can cite accessible source and evidence references. The read-only agent does not save or confirm rules.
 - No document attachments, OCR, or automatic semantic validation of Confluence evidence pages in this phase.
 
+
+## PDF ingestion (phase 2)
+
+- Install the serverless text parser with npm install --save-exact unpdf. No external processing service, OCR or raw PDF storage is used.
+- importPdf({ issueKey, pdfFileName, pdfBase64 }) accepts a base64-encoded text-based PDF (no data URL prefix) up to 240,000 bytes and 20 pages. Returns { sourceText, pdfRef: { fileName, sha256, pageCount, pages: [{ page, start, end, hasText }] }, warnings }. Offsets are JavaScript string indices. No grant is saved during import.
+- The user reviews the extracted text and may paste it into Commitra Accountability (Rovo) to draft obligations. The original PDF pages remain the source of truth.
+- On first saving or replacing a PDF, call saveRules with its existing payload and the same pdfFileName and pdfBase64. The backend re-extracts the bytes, compares the text, validates the quotes and calculates sourcePages for each rule. Existing saved PDF rules may be edited without re-upload if sourceText does not change. PDF and Confluence source types cannot be mixed on one issue. For a PDF grant, getGrant includes pdfRef and rules with sourcePages; verification findings also include sourcePages.
+- Use PDF source page metadata to label the original quote location in the UI, not as proof of authenticity. For a clause spanning pages, select an exact quote from one page and review the entire clause manually.
+- Errors: PDF_TOO_LARGE, INVALID_PDF, PDF_ENCRYPTED, PDF_NO_TEXT, PDF_PARTIAL_TEXT, PDF_SOURCE_MISMATCH. Blank/unreadable pages are rejected rather than silently losing obligations.
+- The PDF file itself is not retained. A changed file must be re-uploaded and reviewed. Extraction supports straightforward text layouts; it does not provide OCR, table reconstruction or attachment extraction.
+- Tests: node --test tests/pdf.test.cjs tests/pdf-live-parser.test.cjs (actual parser test requires unpdf installed).

@@ -1,6 +1,6 @@
 # Commitra extended roadmap
-1. Confluence integration (current): read pages, import source, link evidence, version tracking, Rovo context.
-2. Text-based PDF ingestion and AI extraction.
+1. Confluence integration (backend live-tested): read pages, import source, link evidence, version tracking, Rovo context.
+2. Text-based PDF ingestion and AI extraction (current).
 3. Continuous monitoring: deadlines, overdue risks, scheduled checks.
 4. Multi-grant overview.
 5. Teamwork Graph integration.

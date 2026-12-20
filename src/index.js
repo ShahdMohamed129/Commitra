@@ -6,6 +6,7 @@ import jiraAdapter from './api/jira.cjs';
 import storageAdapter from './api/storage.cjs';
 import rovoActions from './api/rovo.cjs';
 import confluenceAdapter from './api/confluence.cjs';
+import pdfModule from './api/pdf.cjs';
 
 const resolver = new Resolver();
 const { createGrantService, envelope } = grantService;
@@ -16,13 +17,14 @@ function serviceFor(request) {
         jira: jiraAdapter.createJiraAdapter({ api, route, siteUrl: request.context?.siteUrl }),
         store: storageAdapter.createStorageAdapter(kvs),
         confluence: confluenceAdapter.createConfluenceAdapter({ api, route, siteUrl: request.context?.siteUrl }),
+        pdfImporter: pdfModule.createPdfImporter(),
     });
 }
 
 // Preserve the existing frontend while we test the backend.
 resolver.define('getText', () => 'Hello world!');
 
-for (const name of ['getGrant', 'saveRules', 'runCheck', 'createFollowUp', 'getConfluencePage', 'linkEvidence']) {
+for (const name of ['getGrant', 'saveRules', 'runCheck', 'createFollowUp', 'getConfluencePage', 'linkEvidence', 'importPdf']) {
     resolver.define(name, request =>
         envelope(() => serviceFor(request)[name](request.payload || {}))
     );

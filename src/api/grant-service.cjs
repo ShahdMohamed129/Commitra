@@ -85,7 +85,7 @@ function markerFor(issueId, ruleId) {
 
 // The adapters are injected so the same code can run in tests without Jira,
 // Atlassian credentials, or Forge storage. All production Jira calls use asUser.
-function createGrantService({ jira, store, confluence, now = () => new Date(), id = randomUUID }) {
+function createGrantService({ jira, store, confluence, pdfImporter, now = () => new Date(), id = randomUUID }) {
   async function authorize(issueKey) {
     const issue = await jira.getIssue(validatedIssueKey(issueKey));
     if (!issue || !issue.id) fail('ISSUE_NOT_FOUND', 'The issue was not found or is not accessible.');
@@ -173,6 +173,26 @@ function createGrantService({ jira, store, confluence, now = () => new Date(), i
     });
   }
 
+  async function extractPdf(payload) {
+    if (!pdfImporter) fail('NOT_AVAILABLE','PDF extraction is not enabled.');
+    return pdfImporter.extract({fileName:payload.pdfFileName,pdfBase64:payload.pdfBase64});
+  }
+
+  async function importPdf(payload) {
+    await authorize(payload.issueKey);
+    return extractPdf(payload);
+  }
+
+  function pdfRuleReferences(text, rules, ref) {
+    if (!ref) return rules;
+    return rules.map(rule => {
+      const quote = normalize(rule.quote);
+      const sourcePages = ref.pages.filter(page => normalize(text.slice(page.start,page.end)).includes(quote)).map(page=>page.page);
+      if (!sourcePages.length) fail('INVALID_INPUT','The quote for clause '+rule.clause+' must appear on one PDF page. Choose a shorter exact quote and review the full clause.');
+      return {...rule,sourcePages};
+    });
+  }
+
   async function getGrant(payload) {
     const issue = await authorize(payload.issueKey);
     const grant = await load(issue);
@@ -193,7 +213,7 @@ function createGrantService({ jira, store, confluence, now = () => new Date(), i
     }
     return {
       issue: publicIssue(issue), sourceText: grant.sourceText, rules: grant.rules,
-      revision: grant.revision, latestRun: grant.latestRun, stale: grant.stale || Boolean(sourceRef?.needsReview), followUps, sourceRef, evidenceLinks,
+      revision: grant.revision, latestRun: grant.latestRun, stale: grant.stale || Boolean(sourceRef?.needsReview), followUps, sourceRef, evidenceLinks, pdfRef: grant.pdfRef || null,
     };
   }
 
@@ -204,6 +224,21 @@ function createGrantService({ jira, store, confluence, now = () => new Date(), i
       await checkedSource(grant);
       let sourceText = payload.sourceText;
       let sourceRef = grant.sourceRef || null;
+      let pdfRef = grant.pdfRef || null;
+      const newPdf = payload.pdfBase64 !== undefined || payload.pdfFileName !== undefined;
+      if ((sourceRef || payload.sourcePageId !== undefined) && (pdfRef || newPdf))
+        fail('INVALID_INPUT','A grant has one source type. Create a new Jira grant issue to change between Confluence and PDF.');
+      if (newPdf) {
+        const imported=await extractPdf(payload);
+        if (typeof sourceText !== 'string' || normalize(sourceText)!==normalize(imported.sourceText))
+          fail('PDF_SOURCE_MISMATCH','The reviewed text does not match the uploaded PDF. Extract it again before saving.');
+        sourceText=imported.sourceText;
+        pdfRef=imported.pdfRef;
+      } else if (pdfRef) {
+        if (typeof sourceText !== 'string' || normalize(sourceText)!==normalize(grant.sourceText))
+          fail('PDF_SOURCE_MISMATCH','Upload the revised PDF before editing its source text.');
+        sourceText=grant.sourceText;
+      }
       if (sourceRef || payload.sourcePageId !== undefined) {
         if (sourceRef && payload.sourcePageId !== sourceRef.pageId) fail('INVALID_INPUT', 'Keep the linked source page when editing this grant.');
         const page = await readPage(payload.sourcePageId, true);
@@ -212,7 +247,7 @@ function createGrantService({ jira, store, confluence, now = () => new Date(), i
         sourceText = page.text;
         sourceRef = { pageId: page.pageId, version: page.version };
       }
-      const rules = validateRules(sourceText, payload.rules);
+      const rules = pdfRuleReferences(sourceText, validateRules(sourceText, payload.rules), pdfRef);
       // Optional revision prevents an old editor from overwriting newer changes.
       if (payload.revision !== undefined && payload.revision !== grant.revision) {
         fail('STALE_REVISION', 'The agreement changed. Reload it before saving.');
@@ -226,9 +261,9 @@ function createGrantService({ jira, store, confluence, now = () => new Date(), i
       }
       const evidenceLinks = Object.fromEntries(Object.entries(grant.evidenceLinks || {}).filter(([ruleId]) =>
         rules.some(rule => rule.id === ruleId && grant.rules.some(old => old.id === rule.id && old.clause === rule.clause && old.kind === rule.kind))));
-      const next = { ...grant, sourceText, sourceRef, rules, evidenceLinks, revision: id(), stale: Boolean(grant.latestRun) };
+      const next = { ...grant, sourceText, sourceRef, pdfRef, rules, evidenceLinks, revision: id(), stale: Boolean(grant.latestRun) };
       await save(issue, next);
-      return { revision: next.revision, rules, stale: next.stale, sourceRef };
+      return { revision: next.revision, rules, stale: next.stale, sourceRef, pdfRef };
     });
   }
 
@@ -248,6 +283,7 @@ function createGrantService({ jira, store, confluence, now = () => new Date(), i
         fail('INVALID_INPUT', 'Confirm at least one supported rule before running a check.');
       }
       const calculated = verifyEvidence(grant.rules, payload.csvText);
+      if (grant.pdfRef) calculated.findings = calculated.findings.map(finding => ({ ...finding, sourcePages: grant.rules.find(rule => rule.id === finding.ruleId)?.sourcePages || [] }));
       const run = { runId: id(), revision: grant.revision, checkedAt: now().toISOString(), ...calculated };
       await save(issue, { ...grant, latestRun: run, stale: false });
       return run;
@@ -315,7 +351,7 @@ function createGrantService({ jira, store, confluence, now = () => new Date(), i
     });
   }
 
-  return { getGrant, saveRules, runCheck, createFollowUp, getConfluencePage, linkEvidence };
+  return { getGrant, saveRules, runCheck, createFollowUp, getConfluencePage, linkEvidence, importPdf };
 }
 
 async function envelope(operation) {

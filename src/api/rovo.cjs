@@ -10,8 +10,8 @@ async function explainGrant(service, issueKey) {
       issue: grant.issue,
       revision: grant.revision,
       stale: grant.stale,
-      rules: grant.rules.map(({ id, clause, quote, kind, minimum, due, confirmed }) =>
-        ({ id, clause, quote, kind, minimum, due, confirmed })),
+      rules: grant.rules.map(({ id, clause, quote, kind, minimum, due, confirmed, sourcePages }) =>
+        ({ id, clause, quote, kind, minimum, due, confirmed, ...(sourcePages ? { sourcePages } : {}) })),
       latestRun: latest ? {
         checkedAt: latest.checkedAt,
         runId: latest.runId,
@@ -24,6 +24,7 @@ async function explainGrant(service, issueKey) {
       } : null,
       followUps: grant.followUps,
       sourceRef: grant.sourceRef || null,
+      pdfRef: grant.pdfRef ? { fileName:grant.pdfRef.fileName, pageCount:grant.pdfRef.pageCount, sha256:grant.pdfRef.sha256 } : null,
       evidenceLinks: grant.evidenceLinks || {},
       note: 'Evidence coverage only; not a legal compliance determination. If stale or no latest run, request a new verification.',
     };
