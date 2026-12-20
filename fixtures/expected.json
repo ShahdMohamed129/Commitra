@@ -1,0 +1,46 @@
+{
+  "01-initial.csv": {
+    "rows": 500,
+    "distinct_participants": 437,
+    "repeat_rows": 63,
+    "reach_gap": 63,
+    "distinct_workshops": 25,
+    "workshop_gap": 0,
+    "paired": 391,
+    "missing_pairs": 46
+  },
+  "02-reconciled.csv": {
+    "rows": 563,
+    "distinct_participants": 500,
+    "repeat_rows": 63,
+    "reach_gap": 0,
+    "distinct_workshops": 25,
+    "workshop_gap": 0,
+    "paired": 500,
+    "missing_pairs": 0
+  },
+  "03-one-short.csv": {
+    "rows": 562,
+    "distinct_participants": 499,
+    "repeat_rows": 63,
+    "reach_gap": 1,
+    "distinct_workshops": 25,
+    "workshop_gap": 0,
+    "paired": 499,
+    "missing_pairs": 0
+  },
+  "04-split-pair.csv": {
+    "rows": 3,
+    "distinct_participants": 2,
+    "repeat_rows": 1,
+    "reach_gap": 498,
+    "distinct_workshops": 2,
+    "workshop_gap": 23,
+    "paired": 1,
+    "missing_pairs": 1
+  },
+  "05-invalid.csv": {
+    "error": "missing participant_id",
+    "line": 3
+  }
+}

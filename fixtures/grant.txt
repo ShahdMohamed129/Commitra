@@ -1,0 +1,21 @@
+NILE SKILLS  |  NS-26  |  Fictional training grant
+All information is synthetic and intended for a product demonstration.
+
+Section 4.1  Reach
+The grantee must document at least 500 distinct participants by 15 December 2026.
+Count each participant ID once across all workshops, including repeat attendees.
+
+Section 4.2  Delivery
+The grantee must document at least 25 distinct workshops by 15 December 2026.
+A workshop counts once when its ID appears in at least one attendance row.
+
+Section 4.3  Assessments
+For every distinct participant in the register, evidence of both a pre-assessment
+and a post-assessment must be recorded by 15 December 2026. These may appear
+on different attendance rows for the same participant ID.
+
+Section 5  Evidence
+Use the cumulative attendance register with participant_id, workshop_id, pre,
+and post. A yes flag records the presence of the corresponding assessment.
+Missing evidence requires review. This register alone does not authenticate
+the underlying records or establish a final compliance decision.

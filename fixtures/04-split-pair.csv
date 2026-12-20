@@ -1,0 +1,4 @@
+participant_id,workshop_id,pre,post
+P0001,W01,yes,no
+P0001,W02,no,yes
+P0002,W02,no,yes
