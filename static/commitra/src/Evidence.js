@@ -9,7 +9,8 @@ export function Evidence({
   refresh,
   setGlobalBusy,
   onAgreement,
-  onOverview
+  onOverview,
+  sample=false
 }) {
   const [csv, setCsv] = useState(''),
     [name, setName] = useState(''),
@@ -78,7 +79,8 @@ export function Evidence({
     });
   }
   return <div className="stack">
-    {run&&<EvidenceInsights run={run}/>}
+    {grant.stale && <Notice tone="warning"><strong>Previous evidence check is stale.</strong> {grant.sourceRef?.needsReview ? 'Review the updated agreement, then recheck the register.' : 'Run a new check for the current commitments using the latest cumulative register.'} {grant.latestRun?.checkedAt&&<>Last check: {formatDate(grant.latestRun.checkedAt)}. </>}Earlier counts are not shown as current evidence.</Notice>}
+    {run&&<EvidenceInsights run={run} rules={grant.rules} followUps={grant.followUps} onTask={busy?null:f=>{setError(null);setFollow(f)}}/>}
     <Card title="Add evidence" subtitle="Upload the latest cumulative attendance register to check your approved commitments." action={onOverview&&<Button variant="quiet" icon="back" onClick={onOverview} disabled={busy}>Back to grant workspace</Button>}>
       {!canCheck && <Notice tone="warning">Approve at least one commitment that can be checked automatically against the current agreement before adding evidence. <Button variant="quiet" onClick={onAgreement}>Review agreement</Button></Notice>}
       <div className="upload-card">
@@ -87,12 +89,11 @@ export function Evidence({
         {name&&<Notice tone="success">Ready to check: {name}</Notice>}
         <details className="source-preview"><summary>Get a register template</summary><p>Use these columns and yes/no assessment flags. Enter your real records in place of the fictional example, then save as CSV.</p><a className="btn secondary" download="commitra-evidence-template.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent('participant_id,workshop_id,pre,post\nP001,W01,yes,no\n')}>Download CSV template</a><pre>participant_id,workshop_id,pre,post{'\n'}P001,W01,yes,no</pre></details>
         <details className="source-preview"><summary>Paste a register instead</summary><Field label="CSV data"><textarea rows={4} disabled={busy} value={csv} onChange={e=>{setCsv(e.target.value);setName('Pasted register')}} placeholder={'participant_id,workshop_id,pre,post\nP001,W01,yes,no'}/></Field></details>
-        <details className="demo-examples"><summary>Try fictional evidence</summary><div className="actions"><Button disabled={busy} onClick={()=>loadSample('initial')}>Initial demo CSV</Button><Button disabled={busy} onClick={()=>loadSample('corrected')}>Corrected demo CSV</Button></div></details>
+        <details className="demo-examples" open={sample||grant.issue.summary.toLowerCase().includes('fictional sample')||undefined}><summary>Try fictional evidence</summary><p className="muted">Use the initial register to discover gaps, then the corrected register to recheck. These are fictional records.</p><div className="actions"><Button disabled={busy} onClick={()=>loadSample('initial')}>Initial demo CSV</Button><Button disabled={busy} onClick={()=>loadSample('corrected')}>Corrected demo CSV</Button></div></details>
       </div>
       <div className="save-bar"><span>{name || 'No register selected'}</span><Button variant="primary" icon="check" disabled={busy || !csv.trim() || !canCheck} onClick={check}>{busy ? 'Checking…' : 'Run evidence check'}</Button></div>
       <ErrorBox error={error} />{note && <Notice tone="success">{note}</Notice>}
     </Card>
-    {grant.stale && <Notice tone="warning">Previous results need a new check. {grant.sourceRef?.needsReview ? 'Review the updated agreement, then recheck the register.' : 'Run a new check for the current commitments.'} Earlier counts are not shown as current evidence.</Notice>}
     {run ? <><Card title="What the evidence supports" subtitle={'Checked ' + formatDate(run.checkedAt)} action={<AgentButton client={client} prompt={'Explain the latest verified evidence coverage, gaps, source references and corrective tasks for grant ' + grant.issue.key + '.'} children="Explain findings" />}>
       <div className="table-wrap"><table><thead><tr><th>Obligation</th><th>Required</th><th>Observed</th><th>Gap</th><th>Status</th><th>Follow-up</th></tr></thead><tbody>{run.findings.map(f => <tr key={f.ruleId}><td className="finding-cell"><strong>Clause {f.clause}</strong>{f.sourcePages?.length > 0 && <small>PDF page {f.sourcePages.join(', ')}</small>}<p>{f.quote}</p><details><summary>Evidence details</summary><p>{f.message}</p>{f.exampleRows?.length > 0 && <div className="table-wrap"><table className="mini-table"><thead><tr><th>Line</th><th>Participant</th><th>Workshop</th><th>Pre</th><th>Post</th></tr></thead><tbody>{f.exampleRows.map((r, i) => <tr key={i}><td>{r.line}</td><td>{r.participantId}</td><td>{r.workshopId}</td><td>{r.pre ? 'Yes' : 'No'}</td><td>{r.post ? 'Yes' : 'No'}</td></tr>)}</tbody></table><small>Limited example rows, not the complete evidence register.</small></div>}</details></td><td>{f.required ?? '—'}</td><td>{f.observed ?? '—'}</td><td className={f.gap > 0 ? 'red-text' : ''}>{f.gap ?? '—'}</td><td><Badge value={f.state} /></td><td>{grant.followUps?.[f.ruleId] ? <><External client={client} url={grant.followUps[f.ruleId].url}>{grant.followUps[f.ruleId].issueKey}</External><small>{grant.followUps[f.ruleId].status}</small></> : f.state === 'gap' ? <Button disabled={busy} onClick={() => setFollow(f)} icon="plus">Create task</Button> : '—'}</td></tr>)}</tbody></table></div>
     </Card></> : <Card><Empty title={grant.stale ? 'New evidence check needed' : 'No current evidence check'} icon="check">A successful check will show required, observed and gap counts with source references.</Empty></Card>}

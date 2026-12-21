@@ -39,7 +39,11 @@ test('reviewed PDF is saved with page references, without raw bytes, and support
  assert.deepEqual(saved.data.rules[0].sourcePages,[1]);
  assert.equal(JSON.stringify([...x.map.values()]).includes(pdfBase64),false);
  assert.equal((await x.call('getGrant',{})).data.pdfRef.pageCount,2);
- assert.equal((await x.call('saveRules',{sourceText:imported.sourceText,rules:[{...rule,minimum:301}],revision:saved.data.revision})).ok,true);
+ const contradictory=await x.call('saveRules',{sourceText:imported.sourceText,rules:[{...rule,minimum:301}],revision:saved.data.revision});
+ assert.equal(contradictory.error.code,'INVALID_INPUT');
+ assert.match(contradictory.error.message,/300/);
+ assert.equal((await x.call('getGrant',{})).data.revision,saved.data.revision);
+ assert.equal((await x.call('saveRules',{sourceText:imported.sourceText,rules:[{...rule,confirmed:false}],revision:saved.data.revision})).ok,true);
  assert.equal((await x.call('saveRules',{sourceText:'fake',rules:[rule]})).error.code,'PDF_SOURCE_MISMATCH');
  x.deny();
  assert.equal((await x.call('importPdf',{pdfFileName:fileName,pdfBase64})).error.code,'ACCESS_DENIED');

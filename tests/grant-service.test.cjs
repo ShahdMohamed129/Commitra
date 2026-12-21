@@ -104,6 +104,47 @@ test('invalid CSV preserves previous valid run', async () => {
   assert.equal((await x.call('getGrant', { issueKey: key })).data.latestRun.runId, original.data.runId);
 });
 
+test('every save rejects targets contradicting the exact source minimum and preserves saved evidence', async () => {
+  const x=setup();
+  const saved=await x.save();
+  const original=await x.run(saved.revision,'02-reconciled.csv');
+  const revisedText=sourceText.replace('500 distinct participants','520 distinct participants');
+  const amended={...rules[0],quote:rules[0].quote.replace('500 distinct participants','520 distinct participants'),minimum:550};
+  for(const confirmed of [true,false]){
+    const result=await x.call('saveRules',{issueKey:key,revision:saved.revision,sourceText:revisedText,rules:[{...amended,confirmed},...rules.slice(1)]});
+    assert.equal(result.error.code,'INVALID_INPUT');
+    assert.match(result.error.message,/520/);
+  }
+  const unchanged=(await x.call('getGrant',{issueKey:key})).data;
+  assert.equal(unchanged.revision,saved.revision);
+  assert.equal(unchanged.latestRun.runId,original.data.runId);
+  assert.equal(unchanged.stale,false);
+  const updated=await x.save([{...amended,minimum:520},...rules.slice(1)],revisedText,saved.revision);
+  assert.equal(updated.stale,true);
+  assert.equal((await x.run(updated.revision,'02-reconciled.csv')).data.findings[0].gap,20);
+});
+
+test('literal minimum checks cover comma-separated counts, workshops and assessment pairs',()=>{
+  const {validateRules}=require('../src/api/grant-service.cjs');
+  const {targetMismatch}=require('../static/commitra/src/commitment-target.js');
+  for(const [kind,quote,minimum] of [
+    ['unique_people','Reach no fewer than 1,200 unique people.',1200],
+    ['workshops','Deliver a minimum of 25 separate workshops.',25],
+    ['paired_assessments','Record at least 100 assessment pairs.',100],
+    ['unique_people','At least 0 participants.',0],
+  ]){
+    const rule={...rules[0],kind,quote,minimum};
+    assert.equal(targetMismatch(rule),null);
+    assert.equal(validateRules(quote,[rule])[0].minimum,minimum);
+    assert.equal(targetMismatch({...rule,minimum:minimum+1}),minimum);
+    assert.throws(()=>validateRules(quote,[{...rule,minimum:minimum+1}]),{code:'INVALID_INPUT'});
+  }
+  const every={...rules[2],minimum:null};
+  assert.equal(validateRules(every.quote,[every])[0].minimum,null);
+  const complex={...rules[0],quote:'At least 500 participants in year one and at least 600 participants in year two.'};
+  assert.equal(targetMismatch(complex),null);
+});
+
 test('edited source invalidates stale revision and stale run', async () => {
   const x = setup();
   const first = await x.save();
@@ -115,6 +156,29 @@ test('edited source invalidates stale revision and stale run', async () => {
   assert.equal((await x.call('createFollowUp', { issueKey: key, runId: original.data.runId, ruleId: 'reach', confirmed: true })).error.code, 'STALE_RUN');
   const current = await x.run(changed.revision);
   assert.equal(current.data.findings[0].gap, 13);
+});
+
+test('a manual amendment preserves the Jira grant and supersedes its evidence check', async () => {
+  const x = setup();
+  const saved = await x.save();
+  const original = await x.run(saved.revision, '02-reconciled.csv');
+  const amendedRules = [{ ...rules[0], quote: rules[0].quote.replace('500 distinct participants', '550 distinct participants'), minimum: 550 }, ...rules.slice(1)];
+  // Changing a quote without the actual agreement amendment is still rejected.
+  const rejected = await x.call('saveRules', { issueKey: key, sourceText, rules: amendedRules, revision: saved.revision });
+  assert.equal(rejected.error.code, 'INVALID_INPUT');
+  assert.equal((await x.call('getGrant', { issueKey: key })).data.revision, saved.revision);
+  const amended = await x.save(amendedRules, sourceText.replace('500 distinct participants', '550 distinct participants'), saved.revision);
+  const stale = (await x.call('getGrant', { issueKey: key })).data;
+  assert.equal(stale.issue.key, key);
+  assert.equal(stale.stale, true);
+  assert.equal(stale.latestRun.runId, original.data.runId);
+  assert.equal(stale.rules[0].id, rules[0].id);
+  assert.notEqual(amended.revision, saved.revision);
+  const current = await x.run(amended.revision, '02-reconciled.csv');
+  assert.equal(current.ok, true);
+  const { required, observed, gap } = current.data.findings[0];
+  assert.deepEqual({ required, observed, gap }, { required: 550, observed: 500, gap: 50 });
+  assert.equal((await x.call('getGrant', { issueKey: key })).data.stale, false);
 });
 
 test('invented quote, invalid date and duplicate rule ID are rejected', async () => {

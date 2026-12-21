@@ -66,12 +66,39 @@ test('product events ignore unknown entities and record only watched identifiers
  assert.ok(!codes(await x.monitor.current('100',grant())).includes('FOLLOW_UP_CHANGED'));
  assert.ok(codes(await x.monitor.current('100',grant(),{followUps:{reach:{issueKey:'CD-2'}}})).includes('FOLLOW_UP_CHANGED'));
 });
-test('background scan is bounded and uses no persisted cursor',async()=>{
+test('background scan is bounded and stores prefixes instead of cursors',async()=>{
  let calls=0;
  const monitor=createMonitor({store:{get:async()=>null,set:async()=>{},listGrants:async()=>{calls++;return {results:[],nextCursor:'next'};}},now:()=>now});
  const result=await monitor.scheduled();
  assert.equal(calls,5);
  assert.equal(result.truncated,true);
+});
+test('successive scheduled invocations cover grants beyond the first 100, including exact prefix keys',async()=>{
+ const ids=['1','12','123',...Array.from({length:171},(_,i)=>String(12300+i)),'90001'];
+ const map=new Map(ids.map(id=>['grant:'+id,grant()]));
+ let activeInvocation=0,queries=0,clock=now;
+ const store={get:async key=>map.get(key),set:async(key,value)=>map.set(key,structuredClone(value)),
+  listGrants:async(cursor,prefix='')=>{
+   queries++;
+   // Simulate an opaque cursor valid only in the invocation that issued it.
+   const offset=cursor?Number(cursor.split(':')[1]):0;
+   if(cursor)assert.equal(Number(cursor.split(':')[0]),activeInvocation);
+   const rows=[...map].filter(([k])=>k.startsWith('grant:'+prefix)).sort(([a],[b])=>a.localeCompare(b));
+   return {results:rows.slice(offset,offset+20).map(([key,value])=>({key,value})),nextCursor:offset+20<rows.length?activeInvocation+':'+(offset+20):undefined};
+  }};
+ let result;
+ do{
+   activeInvocation++;queries=0;
+   clock=new Date(clock.getTime()+300000);
+   result=await createMonitor({store,now:()=>clock}).scheduled();
+   assert.ok(queries<=5);
+   assert.ok(result.processed+result.failed<=100);
+   if(activeInvocation===1){assert.equal(result.truncated,true);assert.equal(result.processed,100);}
+   assert.ok(activeInvocation<80,'sweep failed to complete');
+ }while(result.truncated);
+ assert.ok(activeInvocation>1);
+ for(const id of ids)assert.ok(map.has('monitor:'+id),'Missed grant '+id);
+ assert.deepEqual(map.get('monitor:scan-progress'),{pending:[]});
 });
 test('grant service exposes monitoring only after Jira and Confluence source authorization',async()=>{
  const {createGrantService,envelope,CommitraError}=require('../src/api/grant-service.cjs');
@@ -94,4 +121,7 @@ test('KVS scanning filters only grant records and uses cursor for the current in
  const store=createStorageAdapter({query:()=>query},{beginsWith:s=>({prefix:s})});
  await store.listGrants('cursor1');
  assert.deepEqual(calls,[['key',{prefix:'grant:'}],20,'cursor1']);
+ calls.length=0;
+ await store.listGrants(undefined,'123');
+ assert.deepEqual(calls,[['key',{prefix:'grant:123'}],20]);
 });

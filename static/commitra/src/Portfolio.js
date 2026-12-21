@@ -17,7 +17,7 @@ export function nextAction(grant){
   if(grant.highestRisk==='info')return {title:'Review timing or recent activity',detail:'Evidence coverage does not establish timely delivery.',label:'Review updates',tab:'monitoring',tone:'info'};
   return null;
 }
-export default function Portfolio({client,onOpen,section,onNavigate,onNew}){
+export default function Portfolio({client,onOpen,section,onNavigate,onNew,onSample}){
   const [filters,setFilters]=useState(initial),[batch,setBatch]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState(null);
   const seq=useRef(0);
   async function load(f=filters,cursor=null){
@@ -31,17 +31,33 @@ export default function Portfolio({client,onOpen,section,onNavigate,onNew}){
   const attention=items.map(g=>({grant:g,action:nextAction(g)})).filter(x=>x.action);
   const update=(k,v)=>setFilters(p=>({...p,[k]:v}));
   const dashboard=section==="dashboard", showAttention=section!=="grants", showGrants=section==="grants";
+  const emptyPortfolio=dashboard&&!busy&&!error&&batch&&!batch.hasMore&&totals?.grants===0;
+  if(emptyPortfolio)return <>
+    <div className="page-heading"><div><h1>Check your first grant</h1><p>Turn funding commitments into evidence checks and corrective Jira work.</p></div></div>
+    <div className="first-grant-grid">
+      <Card title="Try a fictional grant" subtitle="Explore the workflow in a few minutes">
+        <div className="sample-preview"><Icon name="file" size={26}/><div><strong>Community Education Grant</strong><small>500 participants · 25 workshops · paired assessments</small></div></div>
+        <p>Review the sample agreement, then compare 500 attendance rows with the actual number of distinct participants. See what evidence is missing.</p>
+        <Button variant="primary" icon="arrow" onClick={onSample}>Try a sample grant</Button>
+        <small className="muted">Creates a Jira issue in a project you choose. Uses fictional data.</small>
+      </Card>
+      <Card title="Use your own grant" subtitle="Start with a real funding agreement">
+        <p>Paste agreement text, upload a PDF, or connect a Confluence page. Extract and review commitments before uploading attendance evidence.</p>
+        <Button icon="plus" onClick={onNew}>Add your first grant</Button>
+      </Card>
+    </div><Disclaimer/>
+  </>;
   return <>
     <div className="page-heading action-hero"><div><h1>{dashboard?"Accountability workspace":showGrants?"All grants":"Needs your attention"}</h1><p>{dashboard?"Know what needs attention, what you can prove, and what comes next.":showGrants?"Find and manage your funding commitments.":"Resolve the most important actions across your grants."}</p></div>{showGrants&&<Button icon="refresh" onClick={()=>load()} disabled={busy}>Refresh</Button>}</div>
     {dashboard&&<div className="metric-grid">
       <Metric title="Grants" value={totals?.grants??'-'} detail="Accessible funding projects"/>
-      <Metric title="Commitments supported" value={c?c.supported+'/'+c.total:'-'} detail="Evidence register coverage" tone="green"/>
+      <Metric title="Commitments supported" value={c?c.supported+'/'+c.total:'-'} detail="Evidence register coverage" tone={c?.gap?'amber':c?.total>0&&c.supported===c.total?'green':''}/>
       <Metric title="Grants at risk" value={totals?.grantsAtRisk??'-'} detail="Require attention" tone="amber"/>
       <Metric title="Overdue & unverified" value={totals?.overdueUnverified??'-'} detail={totals?totals.approaching+' approaching within 7 days':'Upcoming deadlines'} tone="red"/>
     </div>}
     {dashboard&&<PortfolioInsights batch={batch} items={items} onOpen={onOpen}/>}
     {showAttention&&<Card className="attention-card" title={dashboard?"Needs your attention":null} subtitle="Start with the most important open action for each grant." action={<Button variant="quiet" icon="refresh" disabled={busy} onClick={()=>load()}>Refresh</Button>}>
-      {busy&&!batch?<div className="loading">Checking grants...</div>:attention.length?attention.map(({grant:g,action:a})=><div className="attention-row" key={g.issue.key}><span className={'attention-indicator '+a.tone}><Icon name={a.tone==='critical'?'alert':'clock'} size={20}/></span><div className="attention-content"><strong>{a.title}</strong><span>{g.issue.summary} <small>({g.issue.key})</small></span><small>{a.detail}</small></div><Button variant={a.tone==='critical'?'primary':'secondary'} icon="arrow" onClick={()=>onOpen(g.issue.key,a.tab)}>{a.label}</Button></div>):!error?<Empty icon="check" title="No urgent actions in these grants">Your current portfolio has no open actions of this type.</Empty>:null}
+      {busy&&!batch?<div className="loading">Checking grants...</div>:attention.length?attention.map(({grant:g,action:a})=><div className="attention-row" key={g.issue.key}><span className={'attention-indicator '+a.tone}><Icon name={a.tone==='critical'?'alert':'clock'} size={20}/></span><div className="attention-content"><strong>{a.title}</strong><span>{g.issue.summary} <small>({g.issue.key})</small></span><small>{a.detail}</small></div><Button variant={a.tone==='critical'?'primary':'secondary'} icon="arrow" onClick={()=>onOpen(g.issue.key,a.tab)}>{a.label}</Button></div>):!error?<Empty icon="check" title={batch?.hasMore?'No actions in the loaded batch':'No urgent actions in these grants'}>{batch?.hasMore?'Load more grants to continue checking.':'Your current portfolio has no open actions of this type.'}</Empty>:null}
       <ErrorBox error={error}/>{batch?.hasMore&&<><Notice tone="warning">Showing the current batch only. Load more grants to find additional actions.</Notice><div className="table-footer"><Button disabled={busy} onClick={()=>load(batch.filters||filters,batch.nextCursor)}>{busy?"Loading...":"Load more actions"}</Button></div></>}
     </Card>}
     {dashboard&&<div className="dashboard-detail"><PortfolioInsights batch={batch} items={items} onOpen={onOpen} view="details"/></div>}

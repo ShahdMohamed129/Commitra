@@ -3,8 +3,8 @@
 function createStorageAdapter(kvs, whereConditions) {
   return {
     get: key => kvs.get(key),
-    async listGrants(cursor) {
-      let query = kvs.query().where('key', whereConditions.beginsWith('grant:')).limit(20);
+    async listGrants(cursor, idPrefix = '') {
+      let query = kvs.query().where('key', whereConditions.beginsWith('grant:' + idPrefix)).limit(20);
       if (cursor) query = query.cursor(cursor);
       return query.getMany();
     },

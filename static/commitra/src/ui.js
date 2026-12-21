@@ -171,7 +171,7 @@ export function useConfirmation() {
       action
     });
   }
-  const dialog = pending ? <Modal title={pending.title} onClose={cancel}><p>{pending.description}</p><div className="modal-actions"><Button onClick={cancel}>Cancel</Button><Button variant="primary" onClick={() => {
+  const dialog = pending ? <Modal title={pending.title} onClose={cancel}><div>{pending.description}</div><div className="modal-actions"><Button onClick={cancel}>Cancel</Button><Button variant="primary" onClick={() => {
         const action = pending.action;
         cancel();
         action();

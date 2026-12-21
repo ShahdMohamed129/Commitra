@@ -15,6 +15,17 @@ test('Rovo draft validation rejects invented quote and malformed JSON', async ()
  assert.equal((await validateDraft(source,'{')).error.code,'INVALID_INPUT');
  assert.equal((await validateDraft(source,JSON.stringify([{...rule, quote:'invented'}]))).error.code,'INVALID_INPUT');
 });
+test('Rovo refuses a stale numeric target even with a current explicit minimum quote', async () => {
+ const changed='The grantee must document at least 520 distinct participants.';
+ const stale={...rule,quote:changed,minimum:550};
+ const rejected=await validateDraft(changed,JSON.stringify([stale]));
+ assert.equal(rejected.ok,false);
+ assert.match(rejected.error.message,/520/);
+ const accepted=await validateDraft(changed,JSON.stringify([{...stale,minimum:520}]));
+ assert.equal(accepted.ok,true);
+ assert.equal(accepted.data.rules[0].minimum,520);
+ assert.equal(accepted.data.rules[0].confirmed,false);
+});
 test('Rovo explanation returns live findings without participant IDs or full document',async () => {
  const grant = { issue:{key:'CD-1'}, revision:'r1', stale:false, rules:[rule], sourceText:'private source', followUps:{},
    latestRun:{runId:'check',checkedAt:'today',counts:{uniqueParticipants:437},findings:[{ruleId:'reach',clause:'4.1',quote:source,observed:437,required:500,gap:63,state:'gap',message:'63 missing',exampleRows:[{line:2,participantId:'private-id'}]}]} };

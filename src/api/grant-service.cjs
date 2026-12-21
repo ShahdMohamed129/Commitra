@@ -4,6 +4,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const { verifyEvidence, EvidenceError } = require('../checks/verification.cjs');
 const portfolio = require('./portfolio.cjs');
 const { evaluateRisk } = require('./monitor.cjs');
+const { targetMismatch } = require('../../static/commitra/src/commitment-target.js');
 
 class CommitraError extends Error {
   constructor(code, message) {
@@ -60,6 +61,10 @@ function validateRules(sourceText, rules) {
       // Null means the number of distinct people in the current register.
     } else if (!Number.isSafeInteger(minimum) || minimum < 0) {
       fail('INVALID_INPUT', 'Enter a non-negative whole-number target for clause ' + rule.clause + '.');
+    }
+    const expectedMinimum = targetMismatch(rule);
+    if (expectedMinimum !== null) {
+      fail('INVALID_INPUT', 'The target for clause ' + rule.clause + ' must match the explicit minimum in its current source quote (' + expectedMinimum + '). Correct the target or review the amended agreement.');
     }
     const due = rule.due ?? null;
     if (due !== null && (typeof due !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(due) ||

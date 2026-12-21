@@ -83,7 +83,7 @@ flowchart LR
 
 **Development demo:** [Open Commitra in Jira](https://one-atlas-d5x0b.atlassian.net/jira/apps/d2136e63-688b-48ec-8878-422f37f1785a/33258637-bc43-4d18-809c-fc8994240658)
 
-> The development demo requires access to our Atlassian test site. It is not a public installation link. Reviewers installing on their own site should use the separate installation link provided in the Devpost submission once production sharing is configured.
+> The development demo requires access to our Atlassian test site. It is not a public installation link. Production sharing is configured: reviewers installing on their own site should use the production installation link provided in the submission documentation.
 
 All examples in this repository are fictional. No real participant records are required.
 
@@ -102,6 +102,8 @@ The fictional Nile Skills grant requires at least 500 distinct participants, 25 
 | Complete assessment pairs | 437 | 391 | **46** |
 
 500 attendance rows ≠ 500 people. The engine finds 63 repeat rows, counts each participant once, and combines assessment flags across that participant's rows.
+
+> **Expected deadline alerts:** the fictional commitments were due on 15 December 2026. After that date, a new sample grant shows three critical overdue alerts before its first evidence check and two after the initial register. The corrected register clears the critical alerts and leaves three informational timeliness reviews, because supported counts do not prove delivery by the deadline.
 
 #### 2. Turn the finding into an action
 
@@ -250,7 +252,7 @@ From the repository root, after installing both dependency sets:
 node --test tests/*.test.cjs
 ```
 
-The integrated application passed **66 automated tests** in the development workspace, including actual PDF parsing and a UI workflow test that exercises the real grant service with controlled Atlassian adapters. These cover permission boundaries, source revisions, CSV edge cases, draft session guards, uncertain Jira writes, monitoring, portfolio aggregation, graph errors, and the main user journey. Automated tests do not replace installation and live-site QA.
+The integrated application passed **71 automated tests** in the development workspace, including actual PDF parsing and a UI workflow test that exercises the real grant service with controlled Atlassian adapters. These cover permission boundaries, source revisions, CSV edge cases, draft session guards, uncertain Jira writes, monitoring, portfolio aggregation, graph errors, and the main user journey. Automated tests do not replace installation and live-site QA.
 
 | Evidence fixture | Expected result |
 | --- | --- |
@@ -268,7 +270,7 @@ Commitra is an evidence-accountability tool, not a legal or financial compliance
 
 - Automated checks currently support distinct participants, distinct workshops, and paired assessments in a specific attendance CSV format. Other requirements, including financial and narrative reporting obligations, stay in human review.
 - PDF import supports readable text-layer PDFs up to 20 pages and 240,000 bytes. Scanned pages, OCR, complex layout reconstruction and embedded attachments are not supported.
-- Scheduled monitoring reevaluates saved risk snapshots (up to 100 grants per tick); it does not automatically ingest new registers, send email, or create corrective tasks. Live reads reevaluate current authorized context.
+- Scheduled monitoring reevaluates saved risk snapshots (up to 100 grants per tick, continuing across ticks for larger portfolios); it does not automatically ingest new registers, send email, or create corrective tasks. Live reads reevaluate current authorized context.
 - Graph discovery is limited by permissions, preview API capabilities, query bounds and indexing. No returned relationships does not prove that none exist.
 - Human review remains essential for ambiguous obligations, source revisions, document authenticity, and timeliness. A supported count is not a legal compliance verdict.
 

@@ -1415,6 +1415,28 @@ details[open] summary {
 
 .dashboard-detail { margin-top:16px; }
 
+.first-grant-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:stretch; }
+.first-grant-grid .card { margin:0; }
+.first-grant-grid .card p { margin:12px 0; }
+.first-grant-grid .card .btn + small { display:block; margin-top:10px; }
+.sample-preview { display:flex; align-items:center; gap:12px; padding:14px; border:1px solid var(--line); background:#f7f8ff; border-radius:10px; color:var(--primary); }
+.sample-preview div { min-width:0; }
+.sample-preview small { display:block; margin-top:4px; color:var(--muted); }
+.amendment-review { padding:14px; border:1px solid var(--line); border-radius:10px; background:#fafbfe; margin:12px 0; }
+.amendment-review h3 { margin:0 0 4px; }
+.amendment-change { display:grid; gap:8px; padding:12px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.amendment-change:last-child { border-bottom:none; }
+.amendment-values { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:3px; }
+.amendment-values > span { color:var(--muted); }
+.amendment-change .source-quote { margin:5px 0 10px; }
+.evidence-gap-summary { display:flex; gap:16px; align-items:center; justify-content:space-between; padding:18px; border:1px solid #f2deb2; background:#fff5e5; border-radius:12px; }
+.evidence-gap-summary h2 { font-size:18px; margin:8px 0; }
+.evidence-gap-summary ul { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
+.evidence-gap-summary li strong,.evidence-gap-summary li span { display:block; }
+.evidence-gap-summary li span { font-size:12px; color:var(--muted); margin-top:3px; }
+.evidence-gap-summary > .btn { flex-shrink:0; }
+@media(max-width:760px) { .first-grant-grid { grid-template-columns:1fr; } .evidence-gap-summary { flex-direction:column; align-items:flex-start; } }
+
 .source-page-tag { display:inline-flex; align-items:center; gap:5px; color:var(--primary); background:#eef0ff; border-radius:5px; padding:3px 7px; margin-bottom:10px; }
 .pdf-page-list { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
 .pdf-page-list > details { border:1px solid var(--line); border-radius:7px; padding:10px; }

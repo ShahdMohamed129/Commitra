@@ -2,6 +2,8 @@
 
 const DAY=86400000;
 const MAX_GRANTS=100;
+const MAX_PAGES=5;
+const SCAN_KEY='monitor:scan-progress';
 const numeric=value=>typeof value==='string' && /^\d{1,24}$/.test(value);
 const issueKey=value=>typeof value==='string' && /^[A-Z][A-Z0-9_]{0,63}-\d{1,16}$/.test(value);
 const iso=value=>Number.isFinite(Date.parse(value))?new Date(value).toISOString():null;
@@ -96,15 +98,16 @@ function createMonitor({store,now=()=>new Date()}){
    return false;
  }
  async function scheduled(){
-   let cursor,processed=0,failed=0,pages=0;
-   do{
-     const page=await store.listGrants(cursor);
-     pages++;
-     for(const item of page.results){
-       if(processed+failed>=MAX_GRANTS)break;
-       const grant=item.value;
-       const id=item.key.slice('grant:'.length);
-       if(!numeric(id)||!grant?.revision)continue;
+   let processed=0,failed=0,pages=0;
+   const checkpoint=await get(SCAN_KEY);
+   // Persist numeric key prefixes, not KVS pagination cursors. Cursors stay
+   // within one invocation. A dense prefix is subdivided if the bounded scan
+   // cannot finish it, so grants past the first 100 are eventually visited.
+   const validPrefix=p=>typeof p==='string'&&/^(?:\d{0,24}|=\d{1,24})$/.test(p);
+   const pending=Array.isArray(checkpoint?.pending)&&checkpoint.pending.length>0&&
+     checkpoint.pending.length<=250&&checkpoint.pending.every(validPrefix)?[...checkpoint.pending]:[''];
+   async function scanGrant(id,grant){
+       if(!numeric(id)||!grant?.revision)return;
        try{
          await watchGrant(grant);
          const prior=await get('monitor:'+id);
@@ -115,10 +118,37 @@ function createMonitor({store,now=()=>new Date()}){
          await set('monitor:'+id,{...result,revision:grant.revision,runId:grant.latestRun?.runId||null,lastScheduledAt:result.evaluatedAt,sourceChanged});
          processed++;
        }catch{failed++;}
+   }
+   while(pending.length&&processed+failed<MAX_GRANTS&&pages<MAX_PAGES){
+     const prefix=pending.shift();
+     // A prefix may itself be a valid Jira ID. Visit its exact key separately
+     // when subdividing, so splitting never drops the parent record.
+     if(prefix.startsWith('=')||prefix.length===24){
+       const id=prefix.startsWith('=')?prefix.slice(1):prefix;
+       pages++;
+       await scanGrant(id,await get('grant:'+id));
+       continue;
      }
-     cursor=page.nextCursor;
-   }while(cursor&&processed+failed<MAX_GRANTS&&pages<5);
-   return {processed,failed,truncated:Boolean(cursor)};
+     let cursor,unfinished=false;
+     do{
+       const page=await store.listGrants(cursor,prefix);
+       pages++;
+       for(const item of page.results){
+         if(processed+failed>=MAX_GRANTS){unfinished=true;break;}
+         const match=typeof item.key==='string'?item.key.match(/^grant:(\d{1,24})$/):null;
+         if(match&&match[1].startsWith(prefix))await scanGrant(match[1],item.value);
+       }
+       cursor=page.nextCursor;
+     }while(cursor&&processed+failed<MAX_GRANTS&&pages<MAX_PAGES);
+     if(cursor||unfinished){
+       // Restart on narrower prefixes on the next invocation. Some snapshots
+       // may be revisited; writes are idempotent and preserve firstSeen.
+       const children=Array.from({length:10},(_,i)=>prefix+i);
+       pending.unshift(...(prefix?['='+prefix]:[]),...children);
+     }
+   }
+   await set(SCAN_KEY,{pending});
+   return {processed,failed,truncated:pending.length>0};
  }
  async function current(id,grant,{sourceChanged=false,evidenceLinks={},followUps={}}={}){
    const prior=await get('monitor:'+id);
